@@ -1,0 +1,176 @@
+// ============================================================
+// CALENDRIER À IMPRIMER — le mois en A3 paysage : mes séances faites,
+// les séances prévues de mon plan (avec l'objectif de la semaine) et,
+// au choix, les séances de mes amis (celles qu'ils partagent avec moi ou
+// avec la communauté), une couleur par personne. Impression ou
+// « Enregistrer en PDF » depuis la fenêtre d'impression du navigateur.
+// ============================================================
+import * as db from "./db.js";
+import { esc, toast, weekDows, startOfWeek } from "./utils.js";
+import { getWorkouts, getRoutines } from "./cache.js";
+import { sessionMinutes } from "./week-sessions.js";
+import { t, locale } from "./i18n.js";
+
+const ME_COLOR = "#E02424";
+const FRIEND_COLORS = ["#2563EB", "#059669", "#D97706", "#7C3AED", "#DB2777", "#0891B2", "#65A30D", "#B45309", "#4B5563", "#0F766E"];
+const MAX_FRIENDS = FRIEND_COLORS.length;
+
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fmtMin = (m) => !m ? "" : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
+
+// État gardé d'une ouverture à l'autre (mois, options, amis cochés).
+const state = { month: null, mine: true, planned: true, friends: new Set(), friendsLoaded: false };
+
+export async function openPrintCalendar(month = new Date()) {
+  state.month = new Date(month.getFullYear(), month.getMonth(), 1);
+  document.getElementById("print-cal")?.remove();
+  const root = document.createElement("div");
+  root.id = "print-cal";
+  root.innerHTML = `<div class="pc-controls"><p class="muted">${t("Chargement")}…</p></div>`;
+  document.body.appendChild(root);
+  document.body.classList.add("printing");
+  const close = () => { root.remove(); document.body.classList.remove("printing"); window.removeEventListener("popstate", close); };
+  history.pushState({ printCal: true }, "");
+  window.addEventListener("popstate", close);
+
+  const me = db.getCurrentUser();
+  const [myWorkouts, friendships, myProfile, planCtx] = await Promise.all([
+    getWorkouts().catch(() => []), db.listFriendships().catch(() => []),
+    db.getProfile(me?.uid).catch(() => null), loadPlan()
+  ]);
+  const friendUids = friendships.filter(f => f.status === "accepted").map(f => f.other_uid);
+  const profiles = friendUids.length ? await db.getProfiles(friendUids).catch(() => ({})) : {};
+  const friends = friendUids.map(uid => ({ uid, name: profiles[uid]?.display_name || t("Un ami") }))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  // Couleur fixe par ami (ordre alphabétique).
+  friends.forEach((f, i) => { f.color = FRIEND_COLORS[i % FRIEND_COLORS.length]; });
+  if (!state.friendsLoaded) { friends.slice(0, MAX_FRIENDS).forEach(f => state.friends.add(f.uid)); state.friendsLoaded = true; }
+  const friendCache = new Map(); // "uid|AAAA-MM" → séances
+
+  const draw = async () => {
+    const y = state.month.getFullYear(), m = state.month.getMonth();
+    const from = new Date(y, m, 1), to = new Date(y, m + 1, 1);
+    const monthKey = dayKey(from).slice(0, 7);
+    const picked = friends.filter(f => state.friends.has(f.uid));
+    // Séances des amis du mois (chargées une fois par mois et par ami).
+    const missing = picked.filter(f => !friendCache.has(`${f.uid}|${monthKey}`));
+    if (missing.length) {
+      root.querySelector("#pc-status")?.replaceChildren(document.createTextNode(t("Chargement des séances de tes amis…")));
+      const list = await db.listFriendWorkoutsBetween(missing.map(f => f.uid), dayKey(from), dayKey(to)).catch(e => { console.warn("[Skullcrusher] Calendrier : séances des amis", e); return []; });
+      missing.forEach(f => friendCache.set(`${f.uid}|${monthKey}`, list.filter(w => w.owner_uid === f.uid)));
+    }
+    if (!root.isConnected) return;
+
+    // Entrées par jour.
+    const byDay = new Map();
+    const add = (k, e) => { if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); };
+    const now = new Date();
+    const inMonth = (w) => { const d = new Date(w.start_time); return d >= from && d < to && d <= now && w.end_time; };
+    if (state.mine) myWorkouts.filter(inMonth).sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
+      .forEach(w => add(dayKey(new Date(w.start_time)), { who: "me", color: ME_COLOR, text: `${w.rm_test ? "🏆 " : ""}${w.title || t("Séance")}`, sub: fmtMin(sessionMinutes(w)) }));
+    if (state.planned && planCtx) plannedOf(planCtx, y, m, myWorkouts).forEach(([k, name]) => add(k, { who: "plan", color: ME_COLOR, text: name, planned: true }));
+    picked.forEach(f => (friendCache.get(`${f.uid}|${monthKey}`) || []).filter(inMonth)
+      .forEach(w => add(dayKey(new Date(w.start_time)), { who: f.uid, color: f.color, text: `${f.name} · ${w.title || t("Séance")}`, sub: fmtMin(sessionMinutes(w)) })));
+
+    // Grille : semaines du mois (lundi ou dimanche en premier).
+    const weeks = [];
+    for (let d = startOfWeek(from); d < to; d.setDate(d.getDate() + 7)) weeks.push(new Date(d));
+    const dows = weekDows();
+    const dowNames = dows.map(dow => new Date(2024, 0, dow).toLocaleDateString(locale(), { weekday: "long" }));
+    const todayK = dayKey(now);
+    const weekLabel = (monday) => {
+      if (!planCtx) return "";
+      const pos = planCtx.planPosition(planCtx.plan, monday);
+      if (pos.status !== "running") return "";
+      const g = planCtx.BLOCK_GOALS[planCtx.blockGoal(pos.block)];
+      return `<div class="pc-week"><b>${t("Sem. {n}", { n: pos.week })}</b>${g ? `<span>${g.icon} ${esc(t(g.label))}</span>` : ""}${pos.block?.name && (!g || pos.block.name.trim().toLowerCase() !== t(g.label).toLowerCase()) ? `<small>${esc(pos.block.name)}</small>` : ""}</div>`;
+    };
+    const counts = { me: 0, plan: 0 };
+    byDay.forEach(list => list.forEach(e => { counts[e.who] = (counts[e.who] || 0) + 1; }));
+    const title = state.month.toLocaleDateString(locale(), { month: "long", year: "numeric" });
+
+    root.innerHTML = `
+      <div class="pc-controls">
+        <div class="pc-bar">
+          <button class="btn btn-secondary btn-sm" id="pc-close">✕ ${t("Fermer")}</button>
+          <div class="pc-month">
+            <button class="btn btn-secondary btn-sm" data-pc-step="-1">‹</button>
+            <b>${esc(title)}</b>
+            <button class="btn btn-secondary btn-sm" data-pc-step="1">›</button>
+          </div>
+          <button class="btn btn-primary btn-sm" id="pc-print">🖨️ ${t("Imprimer (A3)")}</button>
+        </div>
+        <div class="pc-opts">
+          <label><input type="checkbox" id="pc-mine" ${state.mine ? "checked" : ""}> ${t("Mes séances faites")}</label>
+          ${planCtx ? `<label><input type="checkbox" id="pc-planned" ${state.planned ? "checked" : ""}> ${t("Séances prévues (plan)")}</label>` : ""}
+        </div>
+        ${friends.length ? `<div class="pc-friends"><span class="muted">${t("Amis :")}</span>
+          ${friends.map(f => `<button type="button" class="pc-friend ${state.friends.has(f.uid) ? "on" : ""}" data-pc-friend="${esc(f.uid)}" style="--c:${f.color}">${esc(f.name)}</button>`).join("")}
+        </div>
+        <p class="muted pc-help">${t("Seules les séances que tes amis partagent (amis ou communauté) apparaissent.")}</p>` : `<p class="muted pc-help">${t("Ajoute des amis pour voir aussi leurs séances.")}</p>`}
+        <p class="muted pc-help">${t("Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).")} <span id="pc-status"></span></p>
+      </div>
+      <div class="pc-sheet">
+        <header class="pc-head">
+          <div><div class="pc-title">${esc(title)}</div><div class="pc-subtitle">SKULLCRUSHER · ${esc(myProfile?.display_name || t("Mon calendrier"))}</div></div>
+          <div class="pc-legend">
+            ${state.mine || state.planned ? `<span><i style="background:${ME_COLOR}"></i>${t("Moi")}${counts.me ? ` (${counts.me})` : ""}</span>` : ""}
+            ${state.planned && planCtx ? `<span><i class="pc-dash" style="border-color:${ME_COLOR}"></i>${t("Prévue")}</span>` : ""}
+            ${picked.map(f => `<span><i style="background:${f.color}"></i>${esc(f.name)}${counts[f.uid] ? ` (${counts[f.uid]})` : ""}</span>`).join("")}
+          </div>
+        </header>
+        <div class="pc-grid ${planCtx ? "with-weeks" : ""}">
+          ${planCtx ? `<div class="pc-dow"></div>` : ""}${dowNames.map(n => `<div class="pc-dow">${esc(n)}</div>`).join("")}
+          ${weeks.map(monday => `${planCtx ? weekLabel(monday) || `<div class="pc-week"></div>` : ""}${dows.map((_, i) => {
+            const d = new Date(monday); d.setDate(monday.getDate() + i);
+            const k = dayKey(d), out = d.getMonth() !== m;
+            const list = out ? [] : (byDay.get(k) || []);
+            return `<div class="pc-day ${out ? "out" : ""} ${k === todayK ? "today" : ""}">
+              <div class="pc-num">${d.getDate()}</div>
+              ${list.map(e => `<div class="pc-entry ${e.planned ? "planned" : ""}" style="--c:${e.color}"><span>${e.planned ? `${t("Prévu")} : ` : ""}${esc(e.text)}</span>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</div>`).join("")}
+            </div>`;
+          }).join("")}`).join("")}
+        </div>
+        <footer class="pc-foot">${t("Imprimé le {date}", { date: now.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) })}</footer>
+      </div>`;
+
+    root.querySelector("#pc-close").onclick = () => history.back();
+    root.querySelector("#pc-print").onclick = () => window.print();
+    root.querySelectorAll("[data-pc-step]").forEach(b => b.onclick = () => { state.month = new Date(y, m + +b.dataset.pcStep, 1); draw(); });
+    root.querySelector("#pc-mine").onchange = (e) => { state.mine = e.target.checked; draw(); };
+    const pl = root.querySelector("#pc-planned");
+    if (pl) pl.onchange = (e) => { state.planned = e.target.checked; draw(); };
+    root.querySelectorAll("[data-pc-friend]").forEach(b => b.onclick = () => {
+      const uid = b.dataset.pcFriend;
+      if (state.friends.has(uid)) state.friends.delete(uid);
+      else if (state.friends.size >= MAX_FRIENDS) { toast(t("{n} amis au plus sur un même calendrier.", { n: MAX_FRIENDS })); return; }
+      else state.friends.add(uid);
+      draw();
+    });
+  };
+  await draw();
+}
+
+// Plan actif (séances prévues et objectif de chaque semaine).
+async function loadPlan() {
+  try {
+    const m = await import("./plans.js");
+    const { plans, active } = await m.getPlans();
+    const plan = plans.find(p => p.id === active);
+    return plan ? { plan, routines: await getRoutines(), planWeek: m.planWeek, planPosition: m.planPosition, blockGoal: m.blockGoal, BLOCK_GOALS: m.BLOCK_GOALS } : null;
+  } catch (e) { console.warn("[Skullcrusher] Calendrier : plan", e); return null; }
+}
+// Séances prévues (à partir d'aujourd'hui) du mois : [["AAAA-MM-JJ", routine]].
+function plannedOf(ctx, y, m, workouts) {
+  const out = [];
+  const todayK = dayKey(new Date());
+  const last = new Date(y, m + 1, 0);
+  for (let d = startOfWeek(new Date(y, m, 1)); d <= last; d.setDate(d.getDate() + 7)) {
+    const end = new Date(d); end.setDate(d.getDate() + 6);
+    if (dayKey(end) < todayK) continue;
+    ctx.planWeek(ctx.plan, new Date(d), ctx.routines, workouts).cells.forEach(c => {
+      if (c.routine && !c.done && dayKey(c.date) >= todayK && c.date.getMonth() === m) out.push([dayKey(c.date), c.routine.name]);
+    });
+  }
+  return out;
+}

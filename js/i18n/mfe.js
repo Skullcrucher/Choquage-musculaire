@@ -1616,5 +1616,21 @@ export default {
   "12 à 20 reps, repos 30 à 60 s : enchaîne.": "12 a 20 rep, repo 30 a 60 s : ensene.",
   "3 à 5 reps explosives, charge moyenne, repos complet.": "3 a 5 rep explosif, sarz mwayen, repo konple.",
   "Charges allégées (≈ 60 %), moins de séries : récupère.": "Sarz pli leze (≈ 60 %), mwins seri : rekipere.",
-  "Teste tes RM (onglet Rep max).": "Teste to bann RM (onglet Rep max)."
+  "Teste tes RM (onglet Rep max).": "Teste to bann RM (onglet Rep max).",
+  "Calendrier à imprimer (A3, avec mes amis)": "Kalandrie pou enprime (A3, avek mo bann kamarad)",
+  "Chargement des séances de tes amis…": "Pe sarz seans to bann kamarad…",
+  "Sem. {n}": "Sem. {n}",
+  "Imprimer (A3)": "Enprime (A3)",
+  "Mes séances faites": "Mo bann seans fini",
+  "Séances prévues (plan)": "Seans prevwar (plan)",
+  "Amis :": "Kamarad :",
+  "Seules les séances que tes amis partagent (amis ou communauté) apparaissent.": "Zis bann seans ki to bann kamarad partaze (kamarad ouswa kominote) parett.",
+  "Ajoute des amis pour voir aussi leurs séances.": "Azout kamarad pou trouv zot seans osi.",
+  "Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).": "Dan fenet enpresion, swazir format A3 ek orientasion peizaz (ouswa « Anrezistre an PDF »).",
+  "Mon calendrier": "Mo kalandrie",
+  "Moi": "Mwa",
+  "Prévue": "Prevwar",
+  "Prévu": "Prevwar",
+  "Imprimé le {date}": "Enprime le {date}",
+  "{n} amis au plus sur un même calendrier.": "{n} kamarad maximum lor enn mem kalandrie."
 };

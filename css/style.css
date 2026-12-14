@@ -1552,3 +1552,55 @@ html.desktop .mw-pls { display: grid; grid-template-columns: 1fr 1fr; }
 .goal-hint { color: var(--text-dim); }
 .workout-goal { padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--amber); border-radius: var(--radius); background: var(--surface); margin: 8px 0; }
 .pv-goal { text-align: center; }
+
+/* ---------- Calendrier à imprimer (A3 paysage) ---------- */
+#print-cal { position: fixed; inset: 0; z-index: 3000; overflow: auto; background: var(--bg); color: var(--text); padding: calc(var(--safe-top) + 10px) 12px calc(var(--safe-bottom) + 16px); }
+.pc-controls { max-width: 1100px; margin: 0 auto 12px; display: flex; flex-direction: column; gap: 8px; }
+.pc-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pc-bar .btn { width: auto; }
+.pc-month { display: flex; align-items: center; gap: 10px; text-transform: capitalize; }
+.pc-opts { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+.pc-opts input { width: auto; margin-right: 4px; }
+.pc-friends { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.pc-friend { border: 2px solid var(--c); background: transparent; color: var(--text); border-radius: 999px; padding: 4px 10px; font: inherit; cursor: pointer; opacity: 0.55; }
+.pc-friend.on { background: var(--c); color: #fff; opacity: 1; }
+.pc-help { font-size: 12px; margin: 0; }
+/* La feuille : toujours claire (papier), proportions A3 paysage. */
+.pc-sheet { --ink: #111; --muted: #666; --line: #cfcfd4; max-width: 1100px; margin: 0 auto; background: #fff; color: var(--ink); padding: 18px; border-radius: 4px; box-shadow: 0 4px 30px rgba(0,0,0,0.5); aspect-ratio: 420 / 297; display: flex; flex-direction: column; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pc-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.pc-title { font-family: 'Anton', sans-serif; font-size: 34px; line-height: 1; text-transform: uppercase; color: #E02424; }
+.pc-subtitle { font-size: 11px; letter-spacing: 0.12em; color: var(--muted); margin-top: 4px; }
+.pc-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.pc-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.pc-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.pc-legend i.pc-dash { background: transparent; border: 2px dashed; width: 9px; height: 9px; }
+.pc-grid { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: minmax(0, 1fr); grid-template-rows: auto; border-top: 1px solid var(--line); border-left: 1px solid var(--line); min-height: 0; }
+.pc-grid.with-weeks { grid-template-columns: 0.55fr repeat(7, 1fr); }
+.pc-dow { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 4px 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #f4f4f6; }
+.pc-week { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 6px; font-size: 11px; display: flex; flex-direction: column; gap: 2px; background: #fafafa; color: var(--ink); }
+.pc-week small { color: var(--muted); }
+.pc-day { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 5px; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: hidden; }
+.pc-day.out { background: #f6f6f7; }
+.pc-day.out .pc-num { color: #bbb; }
+.pc-day.today .pc-num { background: #E02424; color: #fff; border-radius: 999px; padding: 0 6px; align-self: flex-start; }
+.pc-num { font-weight: 800; font-size: 14px; }
+.pc-entry { font-size: 11px; line-height: 1.25; padding: 2px 5px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); border-radius: 2px; display: flex; justify-content: space-between; gap: 4px; }
+.pc-entry span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pc-entry small { color: var(--muted); white-space: nowrap; }
+.pc-entry.planned { background: transparent; border: 1.5px dashed var(--c); border-left-width: 4px; border-left-style: solid; color: #444; }
+.pc-foot { font-size: 10px; color: var(--muted); text-align: right; margin-top: 6px; }
+@media (max-width: 700px) { .pc-sheet { aspect-ratio: auto; min-height: 70vh; padding: 10px; } .pc-entry { font-size: 9px; } .pc-title { font-size: 24px; } .pc-dow { font-size: 9px; overflow: hidden; } }
+@media print {
+  @page { size: A3 landscape; margin: 8mm; }
+  body.printing > *:not(#print-cal) { display: none !important; }
+  body.printing { background: #fff !important; }
+  body.printing #print-cal { position: static; overflow: visible; padding: 0; background: #fff; }
+  body.printing .pc-controls { display: none !important; }
+  body.printing .pc-sheet { max-width: none; width: 100%; height: 280mm; aspect-ratio: auto; box-shadow: none; border-radius: 0; padding: 0; }
+  body.printing .pc-title { font-size: 44px; }
+  body.printing .pc-legend { font-size: 15px; }
+  body.printing .pc-dow { font-size: 14px; }
+  body.printing .pc-num { font-size: 18px; }
+  body.printing .pc-entry { font-size: 13.5px; padding: 3px 6px; }
+  body.printing .pc-week { font-size: 13px; }
+}

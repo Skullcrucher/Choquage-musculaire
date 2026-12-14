@@ -1196,6 +1196,21 @@ export async function listCircleWorkouts(uids, perUser = 12) {
   return [...byId.values()];
 }
 
+// Séances d'amis sur une période (calendrier à imprimer) : celles qu'ils
+// partagent avec leurs amis ou la communauté. Requête par date si l'index
+// existe, sinon repli sur leurs dernières séances filtrées ici.
+export async function listFriendWorkoutsBetween(uids, fromDay, toDay) {
+  const runs = [];
+  [...new Set(uids)].slice(0, 20).forEach(uid => ["shared", "friends_share"].forEach(field => runs.push(
+    getDocs(query(collection(dbase, "workouts"), where(field, "==", true), where("owner_uid", "==", uid),
+      where("start_time", ">=", fromDay), where("start_time", "<", toDay), limit(200)))
+      .catch(() => getDocs(query(collection(dbase, "workouts"), where(field, "==", true), where("owner_uid", "==", uid), limit(300))))
+      .then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() })))
+      .catch(e => { console.warn("[Skullcrusher] Séances d'un ami", e); return []; }))));
+  const byId = new Map((await Promise.all(runs)).flat().map(w => [w.id, w]));
+  return [...byId.values()].filter(w => String(w.start_time || "") >= fromDay && String(w.start_time || "") < toDay);
+}
+
 // ==================== COMMENTAIRES (séances partagées) ====================
 // workouts/{id}/comments/{cid} : { author_uid, text, created_at }. Le
 // compteur comment_count de la séance est tenu à jour dans la même écriture.

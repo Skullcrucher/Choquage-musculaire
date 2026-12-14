@@ -127,12 +127,14 @@ function renderMine(content) {
       </div>
       <div class="cal-grid" id="cal-grid"></div>
       <div class="cal-legend" id="cal-legend" hidden><span><i class="cal-dot done"></i>${t("faite")}</span><span><i class="cal-dot planned"></i>${t("à venir (plan)")}</span></div>
+      <button class="btn btn-secondary btn-sm" id="print-month" style="margin-top:10px;">🖨️ ${t("Calendrier à imprimer (A3, avec mes amis)")}</button>
     </div>
     <h3 class="muted" style="margin:18px 0 6px;" id="list-label">${t("Séances récentes")}</h3>
     <div id="workout-list"></div>
   `;
   content.querySelector("#prev-month").onclick = () => { viewMonth.setMonth(viewMonth.getMonth() - 1); selectedDay = null; renderCalendar(content); renderList(content); };
   content.querySelector("#next-month").onclick = () => { viewMonth.setMonth(viewMonth.getMonth() + 1); selectedDay = null; renderCalendar(content); renderList(content); };
+  content.querySelector("#print-month").onclick = async () => (await import("./print-calendar.js")).openPrintCalendar(viewMonth);
   renderCalendar(content);
   renderList(content);
   renderGhosts(content);

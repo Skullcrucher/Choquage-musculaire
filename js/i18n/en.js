@@ -1617,5 +1617,21 @@ export default {
   "12 à 20 reps, repos 30 à 60 s : enchaîne.": "12 to 20 reps, 30 to 60 s rest: keep moving.",
   "3 à 5 reps explosives, charge moyenne, repos complet.": "3 to 5 explosive reps, moderate load, full rest.",
   "Charges allégées (≈ 60 %), moins de séries : récupère.": "Lighter loads (≈ 60%), fewer sets: recover.",
-  "Teste tes RM (onglet Rep max).": "Test your RMs (Rep max tab)."
+  "Teste tes RM (onglet Rep max).": "Test your RMs (Rep max tab).",
+  "Calendrier à imprimer (A3, avec mes amis)": "Printable calendar (A3, with my friends)",
+  "Chargement des séances de tes amis…": "Loading your friends' sessions…",
+  "Sem. {n}": "Wk {n}",
+  "Imprimer (A3)": "Print (A3)",
+  "Mes séances faites": "My completed sessions",
+  "Séances prévues (plan)": "Planned sessions (plan)",
+  "Amis :": "Friends:",
+  "Seules les séances que tes amis partagent (amis ou communauté) apparaissent.": "Only the sessions your friends share (friends or community) appear.",
+  "Ajoute des amis pour voir aussi leurs séances.": "Add friends to see their sessions too.",
+  "Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).": "In the print window, choose A3 paper and landscape orientation (or “Save as PDF”).",
+  "Mon calendrier": "My calendar",
+  "Moi": "Me",
+  "Prévue": "Planned",
+  "Prévu": "Planned",
+  "Imprimé le {date}": "Printed on {date}",
+  "{n} amis au plus sur un même calendrier.": "{n} friends at most on one calendar."
 };

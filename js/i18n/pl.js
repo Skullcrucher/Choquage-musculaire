@@ -1626,5 +1626,21 @@ export default {
   "12 à 20 reps, repos 30 à 60 s : enchaîne.": "12–20 powt., przerwa 30–60 s: bez przestojów.",
   "3 à 5 reps explosives, charge moyenne, repos complet.": "3–5 dynamicznych powt., średni ciężar, pełny odpoczynek.",
   "Charges allégées (≈ 60 %), moins de séries : récupère.": "Lżejsze ciężary (≈ 60%), mniej serii: regeneruj się.",
-  "Teste tes RM (onglet Rep max).": "Przetestuj swoje RM (zakładka Rep max)."
+  "Teste tes RM (onglet Rep max).": "Przetestuj swoje RM (zakładka Rep max).",
+  "Calendrier à imprimer (A3, avec mes amis)": "Kalendarz do druku (A3, ze znajomymi)",
+  "Chargement des séances de tes amis…": "Wczytywanie treningów znajomych…",
+  "Sem. {n}": "Tydz. {n}",
+  "Imprimer (A3)": "Drukuj (A3)",
+  "Mes séances faites": "Moje wykonane treningi",
+  "Séances prévues (plan)": "Zaplanowane treningi (plan)",
+  "Amis :": "Znajomi:",
+  "Seules les séances que tes amis partagent (amis ou communauté) apparaissent.": "Widoczne są tylko treningi udostępniane przez znajomych (znajomym lub społeczności).",
+  "Ajoute des amis pour voir aussi leurs séances.": "Dodaj znajomych, aby widzieć też ich treningi.",
+  "Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).": "W oknie drukowania wybierz format A3 i orientację poziomą (lub „Zapisz jako PDF”).",
+  "Mon calendrier": "Mój kalendarz",
+  "Moi": "Ja",
+  "Prévue": "Zaplanowany",
+  "Prévu": "Plan",
+  "Imprimé le {date}": "Wydrukowano {date}",
+  "{n} amis au plus sur un même calendrier.": "Najwyżej {n} znajomych na jednym kalendarzu."
 };
