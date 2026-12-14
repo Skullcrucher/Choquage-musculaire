@@ -215,7 +215,7 @@ async function renderStartScreen(container) {
         el.onclick = (e) => {
           if (s.done && !confirm(t("{routine} est déjà faite cette semaine. La refaire ?", { routine: s.routine.name }))) return;
           if (planView.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
-          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week });
+          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week, plan_goal: planView.goal || "" });
         };
       });
       body.querySelector("#manage-plans").onclick = async () => (await import("./library.js")).openBiblio("plans");
@@ -399,6 +399,7 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
 
     currentWorkout = {
       id, title, start_time: now.toISOString(), routine_id: routine?.id || null,
+      plan_week: planInfo?.plan_week || null, plan_goal: planInfo?.plan_goal || "", // objectif de la semaine du plan
       presence: presenceDefault(), // statut « à la salle » visible par les amis
       playlist_url: routine?.playlist_url || "",
       exercises: routineExercises.map((ex, i) => {
@@ -462,6 +463,7 @@ function renderActiveWorkout(container) {
         ${currentWorkout.presence !== false ? `<span class="live-dot"></span>${t("À la salle")}` : `👻 ${t("Invisible")}`}
       </button>
     </div>
+    ${currentWorkout.plan_goal ? `<div class="plan-goal workout-goal" id="workout-goal"></div>` : ""}
     <div id="workout-music"></div>
     <div id="exercise-list"></div>
     <button class="btn btn-secondary btn-compact" id="add-exercise" style="margin-top:6px;">+ ${t("Ajouter un exercice")}</button>
@@ -474,6 +476,13 @@ function renderActiveWorkout(container) {
   startWorkoutClock(container.querySelector("#workout-clock span"));
   renderExerciseList(container.querySelector("#exercise-list"));
   renderWorkoutMusic(container.querySelector("#workout-music"));
+  // Objectif de la semaine du plan (hypertrophie, force…), rappelé en séance.
+  const goalEl = container.querySelector("#workout-goal");
+  if (goalEl) import("./plans.js").then(m => {
+    const g = m.BLOCK_GOALS[currentWorkout?.plan_goal];
+    if (!g || !goalEl.isConnected) { goalEl?.remove(); return; }
+    goalEl.innerHTML = `${currentWorkout.plan_week ? `<b>${t("Semaine {n}", { n: currentWorkout.plan_week })}</b> · ` : ""}${m.blockGoalHtml({ goal: currentWorkout.plan_goal }, { hint: true })}`;
+  }).catch(() => goalEl.remove());
   container.querySelector("#add-exercise").onclick = () => openAddExerciseModal();
   container.querySelector("#finish-workout").onclick = finishWorkout;
   container.querySelector("#cancel-workout").onclick = cancelWorkout;

@@ -1545,3 +1545,10 @@ html.desktop .mw-pls { display: grid; grid-template-columns: 1fr 1fr; }
 .pv-ex-load { flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pv-session-foot { font-size: 12px; margin-top: 4px; }
 #rm-search { margin: 2px 0 6px; }
+
+/* Objectif de la semaine (bloc du plan) */
+.plan-goal { font-size: 13px; margin: 0 0 8px; line-height: 1.45; }
+.goal-chip { display: inline-block; font-weight: 800; color: var(--amber); white-space: nowrap; }
+.goal-hint { color: var(--text-dim); }
+.workout-goal { padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--amber); border-radius: var(--radius); background: var(--surface); margin: 8px 0; }
+.pv-goal { text-align: center; }

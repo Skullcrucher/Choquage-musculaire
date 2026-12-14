@@ -14,10 +14,10 @@ import { toast, openModal, closeModal, esc } from "./utils.js";
 import { getExercises, getRoutines, invalidate } from "./cache.js";
 import { guessMuscleGroup } from "./muscles.js";
 import { t, locale } from "./i18n.js";
-import { getPlans, savePlans, dayStr, mondayOf, MAX_PLANS } from "./plans.js";
+import { getPlans, savePlans, dayStr, mondayOf, MAX_PLANS, BLOCK_GOALS } from "./plans.js";
 
 export const PLAN_TEMPLATE_URL = "modele-plan-entrainement.csv";
-const COLUMNS = ["plan", "debut", "bloc", "semaines", "jours", "routine", "exercice", "series", "reps", "charge", "repos", "groupe", "description", "niveau", "objectif", "consigne"];
+const COLUMNS = ["plan", "debut", "bloc", "semaines", "jours", "routine", "exercice", "series", "reps", "charge", "repos", "groupe", "description", "niveau", "objectif", "consigne", "objectif_semaine"];
 
 const CUE_MAX = 40;
 const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -39,8 +39,11 @@ const HEADER_ALIASES = {
   description: ["description", "notes", "note"],
   niveau: ["niveau", "level"],
   objectif: ["objectif", "goal", "but"],
-  consigne: ["consigne", "consignes", "note exercice", "cue", "instruction", "instructions"]
+  consigne: ["consigne", "consignes", "note exercice", "cue", "instruction", "instructions"],
+  objectif_semaine: ["objectif semaine", "objectif_semaine", "objectif de la semaine", "objectif bloc", "objectif du bloc", "block goal", "week goal"]
 };
+// Objectifs de bloc : clé ↔ libellé (français ou traduit).
+const BLOCK_GOAL_LABELS = () => Object.fromEntries(Object.entries(BLOCK_GOALS).map(([k, g]) => [k, t(g.label)]));
 function columnOf(header) {
   const h = norm(header).replace(/[_]/g, " ").replace(/\s+/g, " ");
   for (const [col, aliases] of Object.entries(HEADER_ALIASES)) if (aliases.some(a => norm(a).replace(/_/g, " ") === h)) return col;
@@ -143,6 +146,13 @@ export function parsePlanCsv(text, library = []) {
       if (weeks >= 1 && weeks <= 52) currentBlock.weeks = weeks;
       else warnings.push(t("Ligne {n} : nombre de semaines invalide (1 à 52).", { n: line }));
     }
+    // Objectif des semaines du bloc (hypertrophie, force…).
+    if (get(row, "objectif_semaine")) {
+      const goal = keyFromLabel(BLOCK_GOAL_LABELS(), get(row, "objectif_semaine")) || keyFromLabel(Object.fromEntries(Object.entries(BLOCK_GOALS).map(([k, g]) => [k, g.label])), get(row, "objectif_semaine"));
+      if (!currentBlock) { currentBlock = { name: t("Bloc 1"), weeks: 0, days: {} }; blocks.push(currentBlock); }
+      if (goal) currentBlock.goal = goal;
+      else warnings.push(t("Ligne {n} : objectif de la semaine inconnu (hypertrophie, force, endurance, puissance, décharge, test).", { n: line }));
+    }
 
     const name = get(row, "exercice");
     const routineCell = get(row, "routine");
@@ -236,7 +246,7 @@ export function planCsvFromRoutines(routines, plan = null) {
       Object.entries(byRoutine).forEach(([id, days]) => {
         const r = routines.find(x => x.id === id);
         if (!r) return;
-        const sched = { plan: bi === 0 && first ? plan.name : "", debut: bi === 0 && first ? plan.start_date : "", bloc: b.name || t("Bloc {n}", { n: bi + 1 }), semaines: first ? b.weeks : "", jours: days.sort().map(dayName).join(", ") };
+        const sched = { plan: bi === 0 && first ? plan.name : "", debut: bi === 0 && first ? plan.start_date : "", bloc: b.name || t("Bloc {n}", { n: bi + 1 }), semaines: first ? b.weeks : "", jours: days.sort().map(dayName).join(", "), objectif_semaine: first && b.goal && BLOCK_GOALS[b.goal] ? t(BLOCK_GOALS[b.goal].label) : "" };
         first = false;
         if (written.has(id)) push({ ...sched, routine: r.name });
         else { routineRows(r, sched); written.add(id); }
@@ -261,6 +271,53 @@ export async function exportPlan() {
   downloadText("mon-plan-skullcrusher.csv", planCsvFromRoutines(routines, plans.find(p => p.id === active) || null));
 }
 
+// ---------- Trame Excel ----------
+// Feuille « Plan » (en-têtes, exemple du modèle, listes déroulantes sur
+// exercice, groupe, niveau et objectif), feuille « Exercices » (exercices
+// de l'app + ceux ajoutés par l'utilisateur) et feuille « Listes ».
+// Les listes guident sans bloquer : un autre nom reste possible.
+export async function downloadPlanTemplateXlsx() {
+  const [{ buildXlsx, downloadBlob }, { EXERCISE_SEED, exerciseOrigin }, own, csv] = await Promise.all([
+    import("./xlsx.js"), import("./exercises-seed.js"), getExercises().catch(() => []),
+    fetch(PLAN_TEMPLATE_URL).then(r => r.ok ? r.text() : "").catch(() => "")
+  ]);
+  const byName = new Map();
+  EXERCISE_SEED.forEach(([name, group]) => byName.set(name.toLowerCase(), { name, group, origin: "app" }));
+  own.forEach(e => {
+    if (!e?.name || byName.has(e.name.toLowerCase())) return;
+    byName.set(e.name.toLowerCase(), { name: e.name, group: e.muscle_group || "", origin: exerciseOrigin(e) });
+  });
+  const exercises = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const originLabel = { app: "Skullcrusher", perso: t("Ajouté par toi"), import: t("Importé") };
+  const groups = db.EXO_GROUPS.map(g => t(g));
+  const levels = Object.values(db.ROUTINE_LEVELS), goals = Object.values(db.ROUTINE_GOALS);
+  const weekGoals = Object.values(BLOCK_GOAL_LABELS());
+  // Exemple : les lignes du modèle CSV.
+  const example = csv ? Papa.parse(csv.replace(/^﻿/, ""), { skipEmptyLines: "greedy" }).data.slice(1) : [];
+  const num = (v) => /^\d+(?:[.,]\d+)?$/.test(String(v).trim()) ? +String(v).replace(",", ".") : v;
+  const planRows = [COLUMNS, ...example.map(r => COLUMNS.map((_, i) => num(r[i] ?? "")))];
+  const LAST = 1000;
+  const list = (col, sheet, letter, n) => ({ col: COLUMNS.indexOf(col), from: 2, to: LAST, source: `${sheet}!$${letter}$2:$${letter}$${n + 1}` });
+  const blob = buildXlsx([
+    { name: "Plan", rows: planRows, freeze: true, widths: [26, 12, 16, 10, 18, 18, 36, 8, 8, 8, 8, 14, 30, 14, 18, 24, 22],
+      lists: [list("exercice", "Exercices", "A", exercises.length), list("groupe", "Listes", "A", groups.length), list("niveau", "Listes", "B", levels.length), list("objectif", "Listes", "C", goals.length), list("objectif_semaine", "Listes", "D", weekGoals.length)] },
+    { name: "Exercices", freeze: true, widths: [40, 16, 18], rows: [[t("exercice"), t("groupe"), t("origine")], ...exercises.map(e => [e.name, e.group ? t(e.group) : "", originLabel[e.origin] || ""])] },
+    { name: "Listes", freeze: true, widths: [18, 16, 24, 24], rows: [[t("groupe"), t("niveau"), t("objectif"), t("objectif de la semaine")], ...Array.from({ length: Math.max(groups.length, levels.length, goals.length, weekGoals.length) }, (_, i) => [groups[i] ?? "", levels[i] ?? "", goals[i] ?? "", weekGoals[i] ?? ""])] }
+  ]);
+  downloadBlob("trame-plan-skullcrusher.xlsx", blob);
+  return exercises.length;
+}
+
+// Fichier choisi (CSV ou Excel) → texte CSV.
+async function fileToCsv(file) {
+  if (/\.xlsx$/i.test(file.name) || file.type.includes("spreadsheetml")) {
+    const { readXlsxRows, rowsToCsv } = await import("./xlsx.js");
+    const rows = await readXlsxRows(await file.arrayBuffer(), { isDateHeader: (h) => columnOf(h) === "debut" });
+    return rowsToCsv(rows);
+  }
+  return file.text();
+}
+
 const DOW_SHORT = (d) => new Date(2024, 0, d).toLocaleDateString(locale(), { weekday: "short" });
 
 export async function openPlanImport(onDone) {
@@ -268,9 +325,10 @@ export async function openPlanImport(onDone) {
   let parsed = null;
   openModal(`
     <h3>📥 ${t("Importer un plan d'entraînement")}</h3>
-    <p class="muted" style="margin-top:0;">${t("Remplis le modèle dans Excel, Numbers ou Google Sheets (une ligne par exercice), enregistre-le en CSV puis importe-le. Routines, exercices, charges et calendrier sur plusieurs semaines : tout est créé et reste modifiable dans l'app.")}</p>
+    <p class="muted" style="margin-top:0;">${t("Télécharge la trame Excel, remplis-la (une ligne par exercice, exercices à choisir dans la liste déroulante) puis importe-la telle quelle (.xlsx) ou en CSV. Routines, exercices, charges et calendrier sur plusieurs semaines : tout est créé et reste modifiable dans l'app.")}</p>
+    <button class="btn btn-primary btn-sm" id="plan-xlsx" style="margin-bottom:8px;">⬇️ ${t("Télécharger la trame Excel (.xlsx)")}</button>
     <div class="btn-row">
-      <a class="btn btn-secondary btn-sm" href="${PLAN_TEMPLATE_URL}" download>⬇️ ${t("Télécharger le modèle")}</a>
+      <a class="btn btn-secondary btn-sm" href="${PLAN_TEMPLATE_URL}" download>⬇️ ${t("Modèle CSV")}</a>
       <button class="btn btn-secondary btn-sm" id="plan-names">📋 ${t("Noms des exercices")}</button>
     </div>
     <p class="muted" style="font-size:12px; margin:6px 0 0;">${t("Utilise de préférence les noms exacts de la bibliothèque (liste ci-dessus) : ton historique, tes stats et le pré-remplissage suivent. Sinon, l'app retrouve les noms proches et te demande de confirmer.")}</p>
@@ -288,11 +346,12 @@ export async function openPlanImport(onDone) {
         <li><b>repos</b> — ${t("repos : 90, 90s, 1:30 ou 2min")}</li>
         <li><b>groupe</b> — ${t("groupe musculaire (facultatif, deviné sinon)")}</li>
         <li><b>consigne</b> — ${t("quelques mots affichés sous l'exercice pendant la séance : « Charge max », « Max reps »… (facultatif, 40 caractères max)")}</li>
+        <li><b>objectif_semaine</b> — ${t("objectif des semaines du bloc : hypertrophie, force, endurance, puissance, décharge ou test (facultatif, rappelé pendant la séance)")}</li>
         <li><b>description, niveau, objectif</b> — ${t("facultatifs, sur la 1re ligne de la routine")}</li>
       </ul>
       <p class="muted" style="font-size:12px;">${t("Pour réutiliser une routine dans un autre bloc, ajoute une ligne avec seulement bloc, jours et routine.")}</p>
     </details>
-    <input type="file" id="plan-file" accept=".csv,text/csv,text/plain">
+    <input type="file" id="plan-file" accept=".xlsx,.csv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
     <div id="plan-preview" style="margin-top:10px;"></div>
     <label class="list-row" style="cursor:pointer; margin-top:6px;">
       <span>${t("Remplacer mes routines et plans du même nom")}<small class="muted" style="display:block; font-weight:400;">${t("Les séances de tes autres plans ne sont jamais remplacées.")}</small></span>
@@ -310,6 +369,12 @@ export async function openPlanImport(onDone) {
     const preview = m.querySelector("#plan-preview");
     const ok = m.querySelector("#plan-ok");
     m.querySelector("#plan-cancel").onclick = closeModal;
+    m.querySelector("#plan-xlsx").onclick = async (e) => {
+      e.target.disabled = true;
+      try { const n = await downloadPlanTemplateXlsx(); toast(t("Trame téléchargée : {n} exercices dans la liste", { n })); }
+      catch (err) { console.error("[Skullcrusher] Trame Excel", err); toast(t("Téléchargement impossible, réessaie.")); }
+      e.target.disabled = false;
+    };
     m.querySelector("#plan-names").onclick = async () => {
       const lib = (await getExercises()).slice().sort((a, b) => a.name.localeCompare(b.name, "fr"));
       downloadText("exercices-skullcrusher.csv", "\uFEFFexercice;groupe\r\n" + lib.map(e => `${e.name.includes(";") ? `"${e.name}"` : e.name};${e.muscle_group || ""}`).join("\r\n") + "\r\n");
@@ -320,7 +385,10 @@ export async function openPlanImport(onDone) {
       if (!file) return;
       invalidate("exercises"); // bibliothèque à jour pour la correspondance des noms
       const library = await getExercises();
-      const res = parsePlanCsv(await file.text(), library);
+      let text;
+      try { text = await fileToCsv(file); }
+      catch (err) { console.error("[Skullcrusher] Lecture du fichier", err); preview.innerHTML = `<p style="color:var(--red);">${t("Fichier illisible : enregistre-le en .xlsx ou en CSV et réessaie.")}</p>`; return; }
+      const res = parsePlanCsv(text, library);
       if (res.error) { preview.innerHTML = `<p style="color:var(--red);">${esc(res.error)}</p>`; return; }
       parsed = res;
       // Noms d'exercices : correspondance avec la bibliothèque.

@@ -63,6 +63,41 @@ function dowLabel(dow, style = "short") {
   return new Date(2024, 0, dow).toLocaleDateString(locale(), { weekday: style });
 }
 
+// Objectif d'un bloc (donc de chacune de ses semaines), affiché dans le
+// plan et pendant la séance. Sans choix, il est deviné d'après le nom du bloc.
+// i18n-keys: "Hypertrophie", "Force", "Endurance musculaire", "Puissance", "Décharge", "Test des max"
+// i18n-keys: "8 à 12 reps, repos 1 à 1 min 30 : volume et contrôle.", "1 à 6 reps lourdes, repos 2 à 4 min : charge maximale.", "12 à 20 reps, repos 30 à 60 s : enchaîne.", "3 à 5 reps explosives, charge moyenne, repos complet.", "Charges allégées (≈ 60 %), moins de séries : récupère.", "Teste tes RM (onglet Rep max)."
+export const BLOCK_GOALS = {
+  hypertrophie: { icon: "💪", label: "Hypertrophie", hint: "8 à 12 reps, repos 1 à 1 min 30 : volume et contrôle." },
+  force: { icon: "🏋️", label: "Force", hint: "1 à 6 reps lourdes, repos 2 à 4 min : charge maximale." },
+  endurance: { icon: "🔁", label: "Endurance musculaire", hint: "12 à 20 reps, repos 30 à 60 s : enchaîne." },
+  puissance: { icon: "⚡", label: "Puissance", hint: "3 à 5 reps explosives, charge moyenne, repos complet." },
+  decharge: { icon: "🧘", label: "Décharge", hint: "Charges allégées (≈ 60 %), moins de séries : récupère." },
+  test: { icon: "🏆", label: "Test des max", hint: "Teste tes RM (onglet Rep max)." }
+};
+const GOAL_WORDS = [
+  ["test", /test/], ["decharge", /d[ée]charge|deload|r[ée]cup|l[ée]g[eè]r/],
+  ["hypertrophie", /hypertroph|volume|masse/], ["force", /force|strength|lourd|peak|\bmax\b/],
+  ["endurance", /endurance|r[ée]sistance|circuit/], ["puissance", /puissance|power|explosi/]
+];
+export function blockGoal(b) {
+  if (b?.goal && BLOCK_GOALS[b.goal]) return b.goal;
+  const n = String(b?.name || "").toLowerCase();
+  return GOAL_WORDS.find(([, re]) => re.test(n))?.[0] || "";
+}
+// « 💪 Hypertrophie » (+ conseil) pour un bloc, ou "" s'il n'a pas d'objectif.
+export function blockGoalHtml(b, { hint = false } = {}) {
+  const g = BLOCK_GOALS[blockGoal(b)];
+  if (!g) return "";
+  return `<span class="goal-chip">${g.icon} ${esc(t(g.label))}</span>${hint ? ` <span class="goal-hint">${esc(t(g.hint))}</span>` : ""}`;
+}
+// Objectif de la semaine n (1…) d'un plan.
+export function weekGoal(plan, week) {
+  let acc = 0;
+  for (const b of plan?.blocks || []) { acc += b.weeks || 0; if (week <= acc) return blockGoal(b); }
+  return "";
+}
+
 export const totalWeeks = (plan) => (plan.blocks || []).reduce((n, b) => n + (b.weeks || 0), 0);
 
 // Où en est le plan à une date : semaine (1…), bloc, routine du jour.
@@ -170,6 +205,7 @@ export async function todayPlanCard({ compact = false } = {}) {
         </div>
       </div>` : ""}
       <div class="muted" style="font-size:13px; margin-bottom:6px;">${t("Semaine {w}/{total} · {block} (semaine {bw}/{bweeks})", { w: pos.week, total: pos.total, block: esc(pos.block.name || t("Bloc {n}", { n: pos.blockIndex + 1 })), bw: pos.blockWeek, bweeks: pos.block.weeks })}</div>
+      ${blockGoal(pos.block) ? `<div class="plan-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(pos.block, { hint: true })}</div>` : ""}
       ${weekStripHtml(stripCells(plan, new Date(), routines, workouts))}
       ${compact ? "" : routine
         ? (already ? `<p class="muted" style="margin:8px 0 0;">✓ ${t("{routine} faite aujourd'hui. Bien joué !", { routine: esc(routine.name) })}</p>`
@@ -360,6 +396,7 @@ export async function planSessionsHtml(weekOffset = 0) {
   })();
   const otherWeekCard = offset ? `<div class="card plan-card"><div class="card-title">📅 ${esc(plan.name)}</div>
       <div class="muted" style="font-size:13px; margin-bottom:6px;">${esc(tpos.block?.name || t("Bloc {n}", { n: (tpos.blockIndex ?? 0) + 1 }))} · ${range}</div>
+      ${tpos.block && blockGoal(tpos.block) ? `<div class="plan-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(tpos.block, { hint: true })}</div>` : ""}
       ${weekStripHtml(stripCells(plan, target, routines, workouts))}</div>` : "";
   const html = `
     <div class="plan-week-nav">
@@ -386,7 +423,7 @@ export async function planSessionsHtml(weekOffset = 0) {
       </div>`).join("") : `<p class="muted">😴 ${t("Pas de séance prévue cette semaine.")}</p>`}
     <button class="btn btn-secondary btn-sm" id="plan-replace-ex" style="margin-top:6px;">🔁 ${t("Remplacer un exercice dans tout le plan")}</button>
   `;
-  return { html, sessions: ordered, plan, week: pos.week, card: offset ? null : card, weekOffset: offset, otherWeek: offset !== 0 };
+  return { html, sessions: ordered, plan, week: pos.week, goal: weekGoal(plan, shown), card: offset ? null : card, weekOffset: offset, otherWeek: offset !== 0 };
 }
 
 // ==================== SUIVI DE PLAN (Historique) ====================
@@ -614,7 +651,7 @@ export async function renderPlans(content) {
         ${pos.status === "running" ? `<div class="fold-bar"><div style="width:${Math.round((pos.week - 1) / pos.total * 100)}%"></div></div>` : ""}
         <div class="fold-body">
           ${p.source?.official ? `<div class="muted" style="font-size:12px; margin-bottom:4px;">⭐ ${t("Programme Skullcrusher")}</div>` : p.source?.owner_name ? `<div class="muted" style="font-size:12px; margin-bottom:4px;">${t("Ajouté depuis le plan de {name}", { name: esc(p.source.owner_name) })}</div>` : ""}
-          <div class="muted" style="font-size:13px; margin-bottom:8px;">${(p.blocks || []).map(b => `${esc(b.name || "")} ${b.weeks} ${t("sem.")}`).join(" → ")}</div>
+          <div class="muted" style="font-size:13px; margin-bottom:8px;">${(p.blocks || []).map(b => `${BLOCK_GOALS[blockGoal(b)]?.icon || ""} ${esc(b.name || "")} ${b.weeks} ${t("sem.")}`.trim()).join(" → ")}</div>
           ${p.id === active && pos.status === "running" ? weekStripHtml(stripCells(p, new Date(), routines, workouts)) : ""}
           ${rs.length ? `<div class="plan-routines"><span class="muted">${t("Séances du plan :")}</span> ${rs.map(r => `<button class="chip chip-sm" data-redit="${esc(r.id)}">✏️ ${esc(r.name)}</button>`).join("")}</div>` : ""}
           <div class="btn-row btn-row-wrap" style="margin-top:8px;">
@@ -755,12 +792,13 @@ export function openPlanPreview(plan, routines, { active = false, onActivate = n
         </div>
         <button class="btn btn-secondary btn-sm" data-pv-step="1" ${week >= total ? "disabled" : ""}>›</button>
       </div>
+      ${at && blockGoal(at.block) ? `<div class="plan-goal pv-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(at.block, { hint: true })}</div>` : ""}
       ${sessions || `<p class="muted">${t("Semaine de repos.")}</p>`}`;
   };
 
   openModal(`
     <h3 style="margin-bottom:2px;">${esc(plan.name)}</h3>
-    <p class="muted" style="margin-top:0; font-size:13px;">${(plan.blocks || []).map(b => `${esc(b.name || "")} ${b.weeks} ${t("sem.")}`).join(" → ")}</p>
+    <p class="muted" style="margin-top:0; font-size:13px;">${(plan.blocks || []).map(b => `${BLOCK_GOALS[blockGoal(b)]?.icon || ""} ${esc(b.name || "")} ${b.weeks} ${t("sem.")}`.trim()).join(" → ")}</p>
     <div class="pv-strip" id="pv-strip">
       ${Array.from({ length: total }, (_, i) => `<button class="pv-wk b${weekBlocks[i] % 4} ${pos.status === "running" && pos.week === i + 1 ? "now" : ""}" data-pv-week="${i + 1}">${i + 1}</button>`).join("")}
     </div>
@@ -883,6 +921,7 @@ function openPlanEditor(plan, routines, onSaved) {
         const b = state.blocks[+el.dataset.block];
         b.name = el.querySelector(".pl-bname").value.trim().slice(0, 40);
         b.weeks = Math.max(1, Math.min(52, parseInt(el.querySelector(".pl-bweeks").value, 10) || 1));
+        b.goal = el.querySelector(".pl-bgoal").value || "";
       });
     };
     // Jour sélectionné (bloc, jour) : la liste des séances s'ouvre dessous.
@@ -896,6 +935,12 @@ function openPlanEditor(plan, routines, onSaved) {
             <div><label>${t("Semaines")}</label><input class="pl-bweeks" type="number" min="1" max="52" value="${esc(b.weeks)}"></div>
             ${state.blocks.length > 1 ? `<button class="btn btn-sm btn-danger" data-bdel="${i}" style="width:auto;">✕</button>` : "<span></span>"}
           </div>
+          <label>${t("Objectif de ces semaines")}</label>
+          <select class="pl-bgoal">
+            <option value="">${blockGoal({ name: b.name }) && !b.goal ? t("Auto : {goal}", { goal: esc(t(BLOCK_GOALS[blockGoal({ name: b.name })].label)) }) : "—"}</option>
+            ${Object.entries(BLOCK_GOALS).map(([k, g]) => `<option value="${k}" ${b.goal === k ? "selected" : ""}>${g.icon} ${esc(t(g.label))}</option>`).join("")}
+          </select>
+          ${BLOCK_GOALS[blockGoal(b)] ? `<p class="muted" style="font-size:12px; margin:4px 0 0;">${esc(t(BLOCK_GOALS[blockGoal(b)].hint))}</p>` : ""}
           <div class="pl-week">
             ${weekDows().map(dow => { const id = b.days?.[dow] || ""; return `<button type="button" class="pl-day ${id ? "on" : ""} ${pick && pick[0] === i && pick[1] === dow ? "sel" : ""}" data-pday="${i}:${dow}">
               <b>${esc(dowLabel(dow, "short"))}</b><small>${id ? esc(shortName(id)) : t("Repos")}</small></button>`; }).join("")}
