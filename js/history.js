@@ -39,7 +39,7 @@ function plannedDays(year, month) {
     const lastDayOfWeek = new Date(d); lastDayOfWeek.setDate(d.getDate() + 6);
     if (dayStr(lastDayOfWeek) < todayKey) continue; // semaine passée
     planWeek(plan, new Date(d), routines, workoutsCache).cells.forEach(c => {
-      if (c.routine && !c.done && dayStr(c.date) >= todayKey && c.date.getMonth() === month) out.set(c.date.getDate(), c.routine.name);
+      if (c.routine && !c.done && dayStr(c.date) >= todayKey && c.date.getMonth() === month) out.set(c.date.getDate(), out.has(c.date.getDate()) ? `${out.get(c.date.getDate())} + ${c.routine.name}` : c.routine.name);
     });
   }
   return out;

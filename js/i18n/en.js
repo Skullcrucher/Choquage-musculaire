@@ -1633,5 +1633,9 @@ export default {
   "Prévue": "Planned",
   "Prévu": "Planned",
   "Imprimé le {date}": "Printed on {date}",
-  "{n} amis au plus sur un même calendrier.": "{n} friends at most on one calendar."
+  "{n} amis au plus sur un même calendrier.": "{n} friends at most on one calendar.",
+  "séance {k}/{n}": "session {k}/{n}",
+  "Séances du {day}": "Sessions on {day}",
+  "Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.": "Tick one or more sessions (e.g. morning and evening); the order you pick them is the order of the day.",
+  "OK": "OK"
 };

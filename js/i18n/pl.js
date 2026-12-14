@@ -1642,5 +1642,9 @@ export default {
   "Prévue": "Zaplanowany",
   "Prévu": "Plan",
   "Imprimé le {date}": "Wydrukowano {date}",
-  "{n} amis au plus sur un même calendrier.": "Najwyżej {n} znajomych na jednym kalendarzu."
+  "{n} amis au plus sur un même calendrier.": "Najwyżej {n} znajomych na jednym kalendarzu.",
+  "séance {k}/{n}": "trening {k}/{n}",
+  "Séances du {day}": "Treningi: {day}",
+  "Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.": "Zaznacz jeden lub kilka treningów (np. rano i wieczorem); kolejność zaznaczania to kolejność w ciągu dnia.",
+  "OK": "OK"
 };

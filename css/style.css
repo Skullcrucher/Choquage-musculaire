@@ -1604,3 +1604,12 @@ html.desktop .mw-pls { display: grid; grid-template-columns: 1fr 1fr; }
   body.printing .pc-entry { font-size: 13.5px; padding: 3px 6px; }
   body.printing .pc-week { font-size: 13px; }
 }
+
+/* Plusieurs séances le même jour */
+.plan-day.multi .plan-rname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.plan-day.multi .plan-mark { font-size: 11px; font-weight: 800; }
+.pl-day.multi { border-color: var(--amber); }
+.pl-day small + small { border-top: 1px dashed var(--border); padding-top: 2px; margin-top: 2px; }
+.pl-pick-help { font-size: 12px; margin: 0 0 6px; }
+.pl-order { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border-radius: 999px; background: var(--amber); color: var(--on-accent); font-size: 11px; }
+.pl-pick .pl-pick-ok { justify-content: center; margin-top: 6px; background: var(--amber); color: var(--on-accent); font-weight: 700; }

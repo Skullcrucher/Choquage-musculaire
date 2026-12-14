@@ -14,7 +14,7 @@ import { toast, openModal, closeModal, esc } from "./utils.js";
 import { getExercises, getRoutines, invalidate } from "./cache.js";
 import { guessMuscleGroup } from "./muscles.js";
 import { t, locale } from "./i18n.js";
-import { getPlans, savePlans, dayStr, mondayOf, MAX_PLANS, BLOCK_GOALS } from "./plans.js";
+import { getPlans, savePlans, dayStr, mondayOf, MAX_PLANS, BLOCK_GOALS, dayIds, packDay, blockIds } from "./plans.js";
 
 export const PLAN_TEMPLATE_URL = "modele-plan-entrainement.csv";
 const COLUMNS = ["plan", "debut", "bloc", "semaines", "jours", "routine", "exercice", "series", "reps", "charge", "repos", "groupe", "description", "niveau", "objectif", "consigne", "objectif_semaine"];
@@ -166,10 +166,8 @@ export function parsePlanCsv(text, library = []) {
       if (!days) warnings.push(t("Ligne {n} : jours illisibles (ex. « lundi, jeudi » ou « 1,4 »).", { n: line }));
       else {
         if (!currentBlock) { currentBlock = { name: t("Bloc 1"), weeks: 0, days: {} }; blocks.push(currentBlock); }
-        days.forEach(d => {
-          if (currentBlock.days[d] && currentBlock.days[d] !== current) warnings.push(t("Ligne {n} : deux routines le même jour dans « {block} », la dernière est gardée.", { n: line, block: currentBlock.name }));
-          currentBlock.days[d] = current;
-        });
+        // Plusieurs routines le même jour : plusieurs séances dans la journée.
+        days.forEach(d => { currentBlock.days[d] = packDay([...dayIds(currentBlock.days[d]), current]); });
       }
     }
 
@@ -210,8 +208,12 @@ export function parsePlanCsv(text, library = []) {
   const scheduled = blocks.filter(b => Object.keys(b.days).length);
   if (scheduled.length) {
     const names = new Set(routines.map(r => r.name));
-    scheduled.forEach(b => Object.entries(b.days).forEach(([d, rn]) => {
-      if (!names.has(rn)) { warnings.push(t("« {routine} » est prévue dans le plan mais n'a aucun exercice : jour ignoré.", { routine: rn })); delete b.days[d]; }
+    scheduled.forEach(b => Object.entries(b.days).forEach(([d, v]) => {
+      const ok = dayIds(v).filter(rn => {
+        if (!names.has(rn)) warnings.push(t("« {routine} » est prévue dans le plan mais n'a aucun exercice : jour ignoré.", { routine: rn }));
+        return names.has(rn);
+      });
+      if (ok.length) b.days[d] = packDay(ok); else delete b.days[d];
     }));
     blocks.forEach(b => { if (!b.weeks) { b.weeks = 4; warnings.push(t("Bloc « {block} » : durée absente, 4 semaines par défaut.", { block: b.name })); } });
     const next = mondayOf(new Date()); if (next < new Date(new Date().toDateString())) next.setDate(next.getDate() + 7);
@@ -241,7 +243,7 @@ export function planCsvFromRoutines(routines, plan = null) {
   if (plan) {
     (plan.blocks || []).forEach((b, bi) => {
       const byRoutine = {};
-      Object.entries(b.days || {}).forEach(([d, id]) => (byRoutine[id] = byRoutine[id] || []).push(+d));
+      Object.entries(b.days || {}).forEach(([d, v]) => dayIds(v).forEach(id => (byRoutine[id] = byRoutine[id] || []).push(+d)));
       let first = true;
       Object.entries(byRoutine).forEach(([id, days]) => {
         const r = routines.find(x => x.id === id);
@@ -403,7 +405,7 @@ export async function openPlanImport(onDone) {
         ${pl ? `<div class="card" style="padding:10px; margin-bottom:8px;">
           <div class="list-row-title">📅 ${esc(pl.name)}</div>
           <div class="list-row-sub">${t("Début le {date} · {n} semaine(s)", { date: esc(pl.start_date), n: weeks })}</div>
-          ${pl.blocks.map(b => `<div class="list-row-sub">• <b>${esc(b.name)}</b> (${b.weeks} ${t("sem.")}) : ${Object.entries(b.days).sort().map(([d, rn]) => `${esc(DOW_SHORT(+d))} ${esc(rn)}`).join(" · ") || t("Repos")}</div>`).join("")}
+          ${pl.blocks.map(b => `<div class="list-row-sub">• <b>${esc(b.name)}</b> (${b.weeks} ${t("sem.")}) : ${Object.entries(b.days).sort().map(([d, v]) => `${esc(DOW_SHORT(+d))} ${dayIds(v).map(esc).join(" + ")}`).join(" · ") || t("Repos")}</div>`).join("")}
         </div>` : ""}
         ${res.routines.map(r => `<div class="list-row" style="cursor:default; display:block;">
           <div class="list-row-title">${esc(r.name)}</div>
@@ -455,7 +457,7 @@ export async function openPlanImport(onDone) {
         // cours changerait de contenu).
         const { plans: curPlans } = await getPlans();
         const replacedPlan = parsed.plan && replace ? curPlans.find(p => p.name.toLowerCase() === parsed.plan.name.toLowerCase()) : null;
-        const protectedIds = new Set(curPlans.filter(p => p !== replacedPlan).flatMap(p => (p.blocks || []).flatMap(b => Object.values(b.days || {}))));
+        const protectedIds = new Set(curPlans.filter(p => p !== replacedPlan).flatMap(p => (p.blocks || []).flatMap(blockIds)));
         const replaceable = mine.filter(x => !protectedIds.has(x.id));
         const idByName = {};
         for (const r of parsed.routines) {
@@ -471,7 +473,7 @@ export async function openPlanImport(onDone) {
         invalidate("routines");
         if (parsed.plan) {
           const { plans, active } = await getPlans();
-          const blocks = parsed.plan.blocks.map(b => ({ name: b.name, weeks: b.weeks, days: Object.fromEntries(Object.entries(b.days).map(([d, rn]) => [d, idByName[rn]]).filter(([, id]) => id)) }));
+          const blocks = parsed.plan.blocks.map(b => ({ name: b.name, weeks: b.weeks, days: Object.fromEntries(Object.entries(b.days).map(([d, v]) => [d, packDay(dayIds(v).map(rn => idByName[rn]).filter(Boolean))]).filter(([, id]) => id)) }));
           const existing = replace ? plans.find(p => p.name.toLowerCase() === parsed.plan.name.toLowerCase()) : null;
           if (!existing && plans.length >= MAX_PLANS) throw new Error(t("{n} plans maximum", { n: MAX_PLANS }));
           const plan = { ...(existing || {}), id: existing?.id || "p" + Date.now().toString(36), name: parsed.plan.name, start_date: parsed.plan.start_date, blocks, created_at: existing?.created_at || new Date().toISOString() };

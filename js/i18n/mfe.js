@@ -1632,5 +1632,9 @@ export default {
   "Prévue": "Prevwar",
   "Prévu": "Prevwar",
   "Imprimé le {date}": "Enprime le {date}",
-  "{n} amis au plus sur un même calendrier.": "{n} kamarad maximum lor enn mem kalandrie."
+  "{n} amis au plus sur un même calendrier.": "{n} kamarad maximum lor enn mem kalandrie.",
+  "séance {k}/{n}": "seans {k}/{n}",
+  "Séances du {day}": "Seans {day}",
+  "Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.": "Koš enn ouswa plizier seans (egz. lamatin ek aswar) ; lord ki to swazir zot se lord lazourne.",
+  "OK": "OK"
 };
