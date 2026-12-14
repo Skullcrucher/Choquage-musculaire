@@ -5,7 +5,7 @@ import * as db from "./db.js";
 import { weekSessions } from "./week-sessions.js";
 import { unlockAudio, playRestEnd, armLockSound, disarmLockSound, scheduleRestSound, cancelRestSound, restSoundScheduledFor, lockSoundMode } from "./sound.js";
 import { icon, segHtml } from "./icons.js";
-import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger } from "./utils.js";
+import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger, loadPct } from "./utils.js";
 import { getExercises, getRoutines, getWorkouts, getSetsForExercise, invalidate } from "./cache.js";
 import { openExerciseDetail } from "./exercise-detail.js";
 import { parseMusicLink, openSpotifyPlayer, providerName, providerIcon } from "./music.js";
@@ -215,7 +215,7 @@ async function renderStartScreen(container) {
         el.onclick = (e) => {
           if (s.done && !confirm(t("{routine} est déjà faite cette semaine. La refaire ?", { routine: s.routine.name }))) return;
           if (planView.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
-          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week, plan_goal: planView.goal || "" });
+          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week, plan_goal: planView.goal || "", plan_adapt: planView.adapt || "", plan_shown_week: planView.shownWeek || planView.week });
         };
       });
       body.querySelector("#manage-plans").onclick = async () => (await import("./library.js")).openBiblio("plans");
@@ -390,16 +390,22 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
     const now = new Date();
     const title = routine ? routine.name : t("Séance du {date}", { date: now.toLocaleDateString(locale()) });
     // Routine et plan d'origine : suivi du plan d'entraînement.
-    const extra = { routine_id: routine?.id || null, ...(planInfo || {}) };
+    const { plan_shown_week: shownWeek, ...planFields } = planInfo || {};
+    const extra = { routine_id: routine?.id || null, ...planFields };
+    // Objectif de la semaine qui adapte la séance (force, hypertrophie…).
+    const plansMod = planInfo?.plan_adapt ? await import("./plans.js").catch(() => null) : null;
+    const adapt = plansMod?.GOAL_RULES[planInfo.plan_adapt] ? planInfo.plan_adapt : "";
     const id = await withTimeout(db.createWorkout({ title, start_time: now.toISOString(), extra }), 15000, t("Création de la séance"));
 
-    const routineExercises = routine?.exercises || [];
+    const baseExercises = routine?.exercises || [];
+    const routineExercises = adapt ? baseExercises.map(e => plansMod.adaptExercise(e, adapt)) : baseExercises;
     await db.loadRestPrefs().catch(() => null);
-    const plans = await Promise.all(routineExercises.map(ex => plannerFor(ex.exercise_name, ex.target_kg ?? null).catch(() => ({ last: [], planner: null }))));
+    const plans = await Promise.all(routineExercises.map(ex => plannerFor(ex.exercise_name, ex.adapted ? null : (ex.target_kg ?? null)).catch(() => ({ last: [], planner: null }))));
 
     currentWorkout = {
       id, title, start_time: now.toISOString(), routine_id: routine?.id || null,
-      plan_week: planInfo?.plan_week || null, plan_goal: planInfo?.plan_goal || "", // objectif de la semaine du plan
+      plan_week: shownWeek || planInfo?.plan_week || null, plan_goal: planInfo?.plan_goal || "", // objectif de la semaine du plan
+      plan_adapt: adapt, // séance adaptée à cet objectif (séries, reps, repos, charges)
       presence: presenceDefault(), // statut « à la salle » visible par les amis
       playlist_url: routine?.playlist_url || "",
       exercises: routineExercises.map((ex, i) => {
@@ -407,11 +413,12 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
         const targetCount = ex.target_sets || 3;
         const goal = targetRepsOf(ex.reps_target);
         // Charge : plan > progression acceptée > RM (Lombardi) > dernière séance.
-        const kgAt = (j) => planner ? planner.kgAt(j, goal ?? lastSets[j]?.reps) : (ex.target_kg ?? lastSets[j]?.weight_kg ?? null);
+        const kgAt = (j) => ex.adapted ? adaptedKg(ex, baseExercises[i], planner, lastSets, goal)
+          : planner ? planner.kgAt(j, goal ?? lastSets[j]?.reps) : (ex.target_kg ?? lastSets[j]?.weight_kg ?? null);
         const sets = Array.from({ length: targetCount }, (_, j) => ({
           id: null, set_index: j + 1, set_type: defaultSetType(),
           // Charge calculée (RM, progression) : reps visées ; sinon celles de la dernière séance.
-          weight_kg: kgAt(j), reps: (["rm", "progression"].includes(planner?.source) && goal) ? goal : (lastSets[j]?.reps ?? null),
+          weight_kg: kgAt(j), reps: ((ex.adapted || ["rm", "progression"].includes(planner?.source)) && goal) ? goal : (lastSets[j]?.reps ?? null),
           target_reps: ex.reps_target || "", done: false
         }));
         return {
@@ -420,7 +427,8 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
           reps_target: ex.reps_target || "", target_sets: ex.target_sets || 0, target_kg: ex.target_kg ?? null,
           cue: ex.cue || "", // consigne courte venue de l'import du plan
           unilateral: db.isUnilateral(ex.exercise_name), // reps par côté
-          rest_timer_seconds: restSecondsFor(ex.exercise_name, ex.rest_seconds),
+          // Semaine adaptée : repos de l'objectif (force 3 min, hypertrophie 1 min 30…).
+          rest_timer_seconds: ex.adapted && ex.rest_seconds ? ex.rest_seconds : restSecondsFor(ex.exercise_name, ex.rest_seconds),
           sets
         };
       })
@@ -481,7 +489,7 @@ function renderActiveWorkout(container) {
   if (goalEl) import("./plans.js").then(m => {
     const g = m.BLOCK_GOALS[currentWorkout?.plan_goal];
     if (!g || !goalEl.isConnected) { goalEl?.remove(); return; }
-    goalEl.innerHTML = `${currentWorkout.plan_week ? `<b>${t("Semaine {n}", { n: currentWorkout.plan_week })}</b> · ` : ""}${m.blockGoalHtml({ goal: currentWorkout.plan_goal }, { hint: true })}`;
+    goalEl.innerHTML = `${currentWorkout.plan_week ? `<b>${t("Semaine {n}", { n: currentWorkout.plan_week })}</b> · ` : ""}${m.blockGoalHtml({ goal: currentWorkout.plan_goal }, { hint: !m.GOAL_RULES[currentWorkout.plan_adapt] })}${m.GOAL_RULES[currentWorkout.plan_adapt] ? ` <span class="goal-hint">${esc(t("Séances adaptées : {rule}", { rule: t(m.GOAL_RULES[currentWorkout.plan_adapt].text) }))}</span>` : ""}`;
   }).catch(() => goalEl.remove());
   container.querySelector("#add-exercise").onclick = () => openAddExerciseModal();
   container.querySelector("#finish-workout").onclick = finishWorkout;
@@ -964,6 +972,21 @@ async function plannerFor(exerciseName, targetKg = null) {
   const planner = await rmMod.loadPlanner(exerciseName, { sets: all, last, targetKg }).catch(() => null);
   return { last, planner };
 }
+// Charge d'une séance adaptée à l'objectif de la semaine : RM (testée ou
+// historique) × part de la RM pour les reps visées ; à défaut, la charge
+// de la routine ou de la dernière séance ramenée à ces reps (Lombardi).
+function adaptedKg(ex, base, planner, lastSets, goalReps) {
+  const pct = ex.adapted === "puissance" ? 0.65 : ex.adapted === "decharge" ? 0.6 : loadPct(goalReps || 10);
+  const baseReps = targetRepsOf(base?.reps_target);
+  const last = lastSets.find(s => s.weight_kg > 0 && s.reps > 0 && s.set_type !== "warmup");
+  const rm = planner?.ref?.rm
+    || (base?.target_kg > 0 && baseReps ? base.target_kg / loadPct(baseReps) : 0)
+    || (last ? last.weight_kg / loadPct(last.reps) : 0);
+  if (!(rm > 0)) return null;
+  const step = rm * pct < 20 ? 1 : 2.5;
+  return Math.max(step, Math.floor(rm * pct / step) * step);
+}
+
 // Reps visées d'une fourchette (« 8-10 » → 10) : la charge proposée doit
 // permettre d'atteindre le haut de la fourchette.
 function targetRepsOf(range) {

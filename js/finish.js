@@ -71,6 +71,9 @@ function progressionReason(p) {
 //    proposée à la prochaine séance (objectif : les reps de la série la plus
 //    lourde d'aujourd'hui, sur toutes les séries).
 async function progressionChoices(workout) {
+  // Séance adaptée à l'objectif de la semaine : les charges sont recalculées
+  // d'après la RM à chaque séance, pas de charge visée à modifier.
+  if (workout.plan_adapt) return { routine: null, list: [], free: [] };
   const routine = workout.routine_id ? (await getRoutines()).find(r => r.id === workout.routine_id) || null : null;
   const { suggestProgressions } = await import("./progression.js");
   const inRoutine = [], free = [];

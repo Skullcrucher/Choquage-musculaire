@@ -1646,5 +1646,18 @@ export default {
   "séance {k}/{n}": "trening {k}/{n}",
   "Séances du {day}": "Treningi: {day}",
   "Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.": "Zaznacz jeden lub kilka treningów (np. rano i wieczorem); kolejność zaznaczania to kolejność w ciągu dnia.",
-  "OK": "OK"
+  "OK": "OK",
+  "8 à 12 reps, repos 1 min 30 : volume et contrôle.": "8–12 powt., przerwa 1,5 min: objętość i kontrola.",
+  "3 à 5 reps lourdes, repos 3 min : charge maximale.": "3–5 ciężkich powt., przerwa 3 min: maksymalny ciężar.",
+  "15 à 20 reps, repos 45 s : enchaîne.": "15–20 powt., przerwa 45 s: bez przestojów.",
+  "3 à 5 reps explosives, charge moyenne, repos 2 min 30.": "3–5 dynamicznych powt., średni ciężar, przerwa 2,5 min.",
+  "8 à 12 reps, repos 1 min 30, charge ≈ 70 à 75 % de ta RM": "8–12 powt., przerwa 1,5 min, ciężar ≈ 70–75% RM",
+  "3 à 5 reps, repos 3 min, charge ≈ 85 % de ta RM": "3–5 powt., przerwa 3 min, ciężar ≈ 85% RM",
+  "15 à 20 reps, repos 45 s, charge ≈ 60 % de ta RM": "15–20 powt., przerwa 45 s, ciężar ≈ 60% RM",
+  "3 à 5 reps explosives, repos 2 min 30, charge ≈ 65 % de ta RM": "3–5 dynamicznych powt., przerwa 2,5 min, ciężar ≈ 65% RM",
+  "Reps de la routine, 40 % de séries en moins, charge ≈ 60 % de ta RM": "Powtórzenia z rutyny, 40% mniej serii, ciężar ≈ 60% RM",
+  "Séances adaptées : {rule}": "Dostosowane treningi: {rule}",
+  "Adapter les séances à cet objectif": "Dostosuj treningi do tego celu",
+  "les mêmes routines servent à tous les blocs, inutile de les dupliquer.": "te same rutyny służą we wszystkich blokach, nie trzeba ich kopiować.",
+  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Wybierz cel, aby automatycznie dostosować serie, powtórzenia i ciężary."
 };

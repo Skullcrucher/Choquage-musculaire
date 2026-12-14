@@ -1636,5 +1636,18 @@ export default {
   "séance {k}/{n}": "seans {k}/{n}",
   "Séances du {day}": "Seans {day}",
   "Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.": "Koš enn ouswa plizier seans (egz. lamatin ek aswar) ; lord ki to swazir zot se lord lazourne.",
-  "OK": "OK"
+  "OK": "OK",
+  "8 à 12 reps, repos 1 min 30 : volume et contrôle.": "8 a 12 rep, repo 1 min 30 : volim ek kontrol.",
+  "3 à 5 reps lourdes, repos 3 min : charge maximale.": "3 a 5 rep lour, repo 3 min : sarz maximum.",
+  "15 à 20 reps, repos 45 s : enchaîne.": "15 a 20 rep, repo 45 s : ensene.",
+  "3 à 5 reps explosives, charge moyenne, repos 2 min 30.": "3 a 5 rep explosif, sarz mwayen, repo 2 min 30.",
+  "8 à 12 reps, repos 1 min 30, charge ≈ 70 à 75 % de ta RM": "8 a 12 rep, repo 1 min 30, sarz ≈ 70 a 75 % to RM",
+  "3 à 5 reps, repos 3 min, charge ≈ 85 % de ta RM": "3 a 5 rep, repo 3 min, sarz ≈ 85 % to RM",
+  "15 à 20 reps, repos 45 s, charge ≈ 60 % de ta RM": "15 a 20 rep, repo 45 s, sarz ≈ 60 % to RM",
+  "3 à 5 reps explosives, repos 2 min 30, charge ≈ 65 % de ta RM": "3 a 5 rep explosif, repo 2 min 30, sarz ≈ 65 % to RM",
+  "Reps de la routine, 40 % de séries en moins, charge ≈ 60 % de ta RM": "Rep rutinn-la, 40 % mwins seri, sarz ≈ 60 % to RM",
+  "Séances adaptées : {rule}": "Seans adapte : {rule}",
+  "Adapter les séances à cet objectif": "Adapte bann seans ar sa lobzektif-la",
+  "les mêmes routines servent à tous les blocs, inutile de les dupliquer.": "mem bann rutinn servi dan tou blok, pa bizin diplik zot.",
+  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Swazir lobzektif pou adapte otomatikman seri, rep ek sarz."
 };

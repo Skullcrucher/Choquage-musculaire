@@ -1613,3 +1613,6 @@ html.desktop .mw-pls { display: grid; grid-template-columns: 1fr 1fr; }
 .pl-pick-help { font-size: 12px; margin: 0 0 6px; }
 .pl-order { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border-radius: 999px; background: var(--amber); color: var(--on-accent); font-size: 11px; }
 .pl-pick .pl-pick-ok { justify-content: center; margin-top: 6px; background: var(--amber); color: var(--on-accent); font-weight: 700; }
+.pl-adapt { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 0; font-size: 13px; cursor: pointer; }
+.pl-adapt input { width: auto; margin-top: 3px; }
+.pl-adapt small { display: block; font-size: 12px; margin-top: 2px; }

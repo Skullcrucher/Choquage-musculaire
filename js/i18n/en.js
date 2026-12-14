@@ -1637,5 +1637,18 @@ export default {
   "séance {k}/{n}": "session {k}/{n}",
   "Séances du {day}": "Sessions on {day}",
   "Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.": "Tick one or more sessions (e.g. morning and evening); the order you pick them is the order of the day.",
-  "OK": "OK"
+  "OK": "OK",
+  "8 à 12 reps, repos 1 min 30 : volume et contrôle.": "8 to 12 reps, 1.5 min rest: volume and control.",
+  "3 à 5 reps lourdes, repos 3 min : charge maximale.": "3 to 5 heavy reps, 3 min rest: maximum load.",
+  "15 à 20 reps, repos 45 s : enchaîne.": "15 to 20 reps, 45 s rest: keep moving.",
+  "3 à 5 reps explosives, charge moyenne, repos 2 min 30.": "3 to 5 explosive reps, moderate load, 2.5 min rest.",
+  "8 à 12 reps, repos 1 min 30, charge ≈ 70 à 75 % de ta RM": "8 to 12 reps, 1.5 min rest, load ≈ 70–75% of your RM",
+  "3 à 5 reps, repos 3 min, charge ≈ 85 % de ta RM": "3 to 5 reps, 3 min rest, load ≈ 85% of your RM",
+  "15 à 20 reps, repos 45 s, charge ≈ 60 % de ta RM": "15 to 20 reps, 45 s rest, load ≈ 60% of your RM",
+  "3 à 5 reps explosives, repos 2 min 30, charge ≈ 65 % de ta RM": "3 to 5 explosive reps, 2.5 min rest, load ≈ 65% of your RM",
+  "Reps de la routine, 40 % de séries en moins, charge ≈ 60 % de ta RM": "Routine reps, 40% fewer sets, load ≈ 60% of your RM",
+  "Séances adaptées : {rule}": "Adapted sessions: {rule}",
+  "Adapter les séances à cet objectif": "Adapt the sessions to this goal",
+  "les mêmes routines servent à tous les blocs, inutile de les dupliquer.": "the same routines are used in every block, no need to duplicate them.",
+  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Pick the goal to adapt sets, reps and loads automatically."
 };

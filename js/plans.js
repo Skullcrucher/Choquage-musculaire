@@ -66,12 +66,12 @@ function dowLabel(dow, style = "short") {
 // Objectif d'un bloc (donc de chacune de ses semaines), affiché dans le
 // plan et pendant la séance. Sans choix, il est deviné d'après le nom du bloc.
 // i18n-keys: "Hypertrophie", "Force", "Endurance musculaire", "Puissance", "Décharge", "Test des max"
-// i18n-keys: "8 à 12 reps, repos 1 à 1 min 30 : volume et contrôle.", "1 à 6 reps lourdes, repos 2 à 4 min : charge maximale.", "12 à 20 reps, repos 30 à 60 s : enchaîne.", "3 à 5 reps explosives, charge moyenne, repos complet.", "Charges allégées (≈ 60 %), moins de séries : récupère.", "Teste tes RM (onglet Rep max)."
+// i18n-keys: "8 à 12 reps, repos 1 min 30 : volume et contrôle.", "3 à 5 reps lourdes, repos 3 min : charge maximale.", "15 à 20 reps, repos 45 s : enchaîne.", "3 à 5 reps explosives, charge moyenne, repos 2 min 30.", "Charges allégées (≈ 60 %), moins de séries : récupère.", "Teste tes RM (onglet Rep max)."
 export const BLOCK_GOALS = {
-  hypertrophie: { icon: "💪", label: "Hypertrophie", hint: "8 à 12 reps, repos 1 à 1 min 30 : volume et contrôle." },
-  force: { icon: "🏋️", label: "Force", hint: "1 à 6 reps lourdes, repos 2 à 4 min : charge maximale." },
-  endurance: { icon: "🔁", label: "Endurance musculaire", hint: "12 à 20 reps, repos 30 à 60 s : enchaîne." },
-  puissance: { icon: "⚡", label: "Puissance", hint: "3 à 5 reps explosives, charge moyenne, repos complet." },
+  hypertrophie: { icon: "💪", label: "Hypertrophie", hint: "8 à 12 reps, repos 1 min 30 : volume et contrôle." },
+  force: { icon: "🏋️", label: "Force", hint: "3 à 5 reps lourdes, repos 3 min : charge maximale." },
+  endurance: { icon: "🔁", label: "Endurance musculaire", hint: "15 à 20 reps, repos 45 s : enchaîne." },
+  puissance: { icon: "⚡", label: "Puissance", hint: "3 à 5 reps explosives, charge moyenne, repos 2 min 30." },
   decharge: { icon: "🧘", label: "Décharge", hint: "Charges allégées (≈ 60 %), moins de séries : récupère." },
   test: { icon: "🏆", label: "Test des max", hint: "Teste tes RM (onglet Rep max)." }
 };
@@ -91,6 +91,41 @@ export function blockGoalHtml(b, { hint = false } = {}) {
   if (!g) return "";
   return `<span class="goal-chip">${g.icon} ${esc(t(g.label))}</span>${hint ? ` <span class="goal-hint">${esc(t(g.hint))}</span>` : ""}`;
 }
+// Séances adaptées à l'objectif de la semaine : la même routine sert à
+// tous les blocs, l'app ajuste séries, reps, repos et charges (pas besoin
+// de dupliquer la routine). pct : part de la RM (sinon d'après les reps).
+// i18n-keys: "8 à 12 reps, repos 1 min 30, charge ≈ 70 à 75 % de ta RM", "3 à 5 reps, repos 3 min, charge ≈ 85 % de ta RM", "15 à 20 reps, repos 45 s, charge ≈ 60 % de ta RM", "3 à 5 reps explosives, repos 2 min 30, charge ≈ 65 % de ta RM", "Reps de la routine, 40 % de séries en moins, charge ≈ 60 % de ta RM"
+export const GOAL_RULES = {
+  hypertrophie: { reps: "8-12", rest: 90, text: "8 à 12 reps, repos 1 min 30, charge ≈ 70 à 75 % de ta RM" },
+  force: { reps: "3-5", rest: 180, text: "3 à 5 reps, repos 3 min, charge ≈ 85 % de ta RM" },
+  endurance: { reps: "15-20", rest: 45, text: "15 à 20 reps, repos 45 s, charge ≈ 60 % de ta RM" },
+  puissance: { reps: "3-5", rest: 150, pct: 0.65, text: "3 à 5 reps explosives, repos 2 min 30, charge ≈ 65 % de ta RM" },
+  decharge: { setsFactor: 0.6, pct: 0.6, text: "Reps de la routine, 40 % de séries en moins, charge ≈ 60 % de ta RM" }
+};
+// Le bloc adapte-t-il ses séances ? Objectif choisi (pas deviné) et option
+// laissée cochée. → clé d'objectif ou "".
+export const blockAdapt = (b) => (b?.goal && GOAL_RULES[b.goal] && b.adapt !== false ? b.goal : "");
+export function weekAdapt(plan, week) {
+  let acc = 0;
+  for (const b of plan?.blocks || []) { acc += b.weeks || 0; if (week <= acc) return blockAdapt(b); }
+  return "";
+}
+// Exercice d'une routine tel qu'il se fait cette semaine-là.
+export function adaptExercise(ex, goal) {
+  const r = GOAL_RULES[goal];
+  if (!r || !ex) return ex;
+  // Exercice sans reps chiffrées (gainage « 45 s », cardio « 20 min ») : inchangé.
+  if (ex.reps_target && !/\d/.test(String(ex.reps_target))) return ex;
+  if (/(s|sec|min)\s*$/i.test(String(ex.reps_target || ""))) return ex;
+  return {
+    ...ex,
+    reps_target: r.reps || ex.reps_target,
+    target_sets: r.setsFactor ? Math.max(1, Math.round((Number(ex.target_sets) || 3) * r.setsFactor)) : ex.target_sets,
+    rest_seconds: r.rest || ex.rest_seconds,
+    adapted: goal
+  };
+}
+
 // Objectif de la semaine n (1…) d'un plan.
 export function weekGoal(plan, week) {
   let acc = 0;
@@ -450,7 +485,7 @@ export async function planSessionsHtml(weekOffset = 0) {
       </div>`).join("") : `<p class="muted">😴 ${t("Pas de séance prévue cette semaine.")}</p>`}
     <button class="btn btn-secondary btn-sm" id="plan-replace-ex" style="margin-top:6px;">🔁 ${t("Remplacer un exercice dans tout le plan")}</button>
   `;
-  return { html, sessions: ordered, plan, week: pos.week, goal: weekGoal(plan, shown), card: offset ? null : card, weekOffset: offset, otherWeek: offset !== 0 };
+  return { html, sessions: ordered, plan, week: pos.week, shownWeek: shown, goal: weekGoal(plan, shown), adapt: weekAdapt(plan, shown), card: offset ? null : card, weekOffset: offset, otherWeek: offset !== 0 };
 }
 
 // ==================== SUIVI DE PLAN (Historique) ====================
@@ -798,8 +833,10 @@ export function openPlanPreview(plan, routines, { active = false, onActivate = n
     const at = blockAtWeek(plan, week);
     const monday = new Date(start); monday.setDate(start.getDate() + 7 * (week - 1));
     const days = at ? weekDows().flatMap(d => dayIds(at.block.days?.[d]).map((id, k, all) => ({ d, id, k, n: all.length }))) : [];
+    const adapt = at ? blockAdapt(at.block) : "";
     const sessions = days.map(({ d, id, k, n }) => {
-      const r = byId.get(id);
+      const r0 = byId.get(id);
+      const r = r0 && adapt ? { ...r0, exercises: (r0.exercises || []).map(e => adaptExercise({ ...e, target_kg: null }, adapt)) } : r0;
       const date = new Date(monday); date.setDate(monday.getDate() + ((d - dowOf(monday) + 7) % 7));
       return `<div class="pv-session">
         <div class="pv-session-head">
@@ -819,7 +856,7 @@ export function openPlanPreview(plan, routines, { active = false, onActivate = n
         </div>
         <button class="btn btn-secondary btn-sm" data-pv-step="1" ${week >= total ? "disabled" : ""}>›</button>
       </div>
-      ${at && blockGoal(at.block) ? `<div class="plan-goal pv-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(at.block, { hint: true })}</div>` : ""}
+      ${at && blockGoal(at.block) ? `<div class="plan-goal pv-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(at.block, { hint: !blockAdapt(at.block) })}${blockAdapt(at.block) ? `<br><span class="goal-hint">${t("Séances adaptées : {rule}", { rule: esc(t(GOAL_RULES[blockAdapt(at.block)].text)) })}</span>` : ""}</div>` : ""}
       ${sessions || `<p class="muted">${t("Semaine de repos.")}</p>`}`;
   };
 
@@ -949,6 +986,8 @@ function openPlanEditor(plan, routines, onSaved) {
         b.name = el.querySelector(".pl-bname").value.trim().slice(0, 40);
         b.weeks = Math.max(1, Math.min(52, parseInt(el.querySelector(".pl-bweeks").value, 10) || 1));
         b.goal = el.querySelector(".pl-bgoal").value || "";
+        const ad = el.querySelector(".pl-badapt");
+        if (ad) b.adapt = ad.checked; else delete b.adapt;
       });
     };
     // Jour sélectionné (bloc, jour) : la liste des séances s'ouvre dessous.
@@ -967,7 +1006,9 @@ function openPlanEditor(plan, routines, onSaved) {
             <option value="">${blockGoal({ name: b.name }) && !b.goal ? t("Auto : {goal}", { goal: esc(t(BLOCK_GOALS[blockGoal({ name: b.name })].label)) }) : "—"}</option>
             ${Object.entries(BLOCK_GOALS).map(([k, g]) => `<option value="${k}" ${b.goal === k ? "selected" : ""}>${g.icon} ${esc(t(g.label))}</option>`).join("")}
           </select>
-          ${BLOCK_GOALS[blockGoal(b)] ? `<p class="muted" style="font-size:12px; margin:4px 0 0;">${esc(t(BLOCK_GOALS[blockGoal(b)].hint))}</p>` : ""}
+          ${GOAL_RULES[b.goal] ? `<label class="pl-adapt"><input type="checkbox" class="pl-badapt" ${b.adapt !== false ? "checked" : ""}>
+            <span>${t("Adapter les séances à cet objectif")}<small class="muted">${esc(t(GOAL_RULES[b.goal].text))} · ${t("les mêmes routines servent à tous les blocs, inutile de les dupliquer.")}</small></span></label>`
+            : BLOCK_GOALS[blockGoal(b)] ? `<p class="muted" style="font-size:12px; margin:4px 0 0;">${esc(t(BLOCK_GOALS[blockGoal(b)].hint))}${!b.goal ? ` ${t("Choisis l'objectif pour adapter automatiquement séries, reps et charges.")}` : ""}</p>` : ""}
           <div class="pl-week">
             ${weekDows().map(dow => { const ids = dayIds(b.days?.[dow]); return `<button type="button" class="pl-day ${ids.length ? "on" : ""} ${ids.length > 1 ? "multi" : ""} ${pick && pick[0] === i && pick[1] === dow ? "sel" : ""}" data-pday="${i}:${dow}">
               <b>${esc(dowLabel(dow, "short"))}</b>${ids.length ? ids.map(id => `<small>${esc(shortName(id))}</small>`).join("") : `<small>${t("Repos")}</small>`}</button>`; }).join("")}
@@ -1005,6 +1046,7 @@ function openPlanEditor(plan, routines, onSaved) {
       });
       m.querySelectorAll("[data-bdel]").forEach(b => b.onclick = () => { readBlocks(); pick = null; state.blocks.splice(+b.dataset.bdel, 1); draw(); });
       m.querySelectorAll("[data-bcopy]").forEach(b => b.onclick = () => { readBlocks(); const i = +b.dataset.bcopy; state.blocks[i].days = JSON.parse(JSON.stringify(state.blocks[i - 1].days || {})); draw(); });
+      m.querySelectorAll(".pl-bgoal").forEach(sel => sel.onchange = () => { readBlocks(); draw(); });
       m.querySelectorAll(".pl-bweeks").forEach(inp => inp.oninput = () => { readBlocks(); m.querySelector("#pl-total").textContent = t("Durée totale : {n} semaine(s) (≈ {months} mois)", { n: totalWeeks(state), months: Math.round(totalWeeks(state) / 4.345 * 10) / 10 }); });
     };
     draw();

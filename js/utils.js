@@ -12,8 +12,8 @@ import { t, locale } from "./i18n.js";
 //     worker (CACHE_NAME dans service-worker.js doit valoir
 //     skullcrusher-cache-v<APP_BUILD>).
 // Puis : node tools/stamp-version.mjs
-export const APP_VERSION = "0.99.04";
-export const APP_BUILD = 125;
+export const APP_VERSION = "0.99.05";
+export const APP_BUILD = 126;
 
 const HORNS_SVG = `<img class="toast-horns" src="icons/horns.png" alt="">`;
 
@@ -212,6 +212,14 @@ export function kgForReps(rm, reps, step = 2.5) {
   if (!(rm > 0) || !reps) return null;
   const v = rm / LOMBARDI[reps];
   return Math.max(step, Math.floor(v / step) * step);
+}
+
+// Part de la RM à utiliser pour un nombre de reps : 1 / coefficient de
+// Lombardi jusqu'à 10 reps, puis environ 70 % à 12 reps, 60 % à 20 reps.
+export function loadPct(reps) {
+  const r = Math.max(1, Math.round(Number(reps) || 0));
+  if (r <= RM_MAX_REPS) return 1 / LOMBARDI[r];
+  return Math.max(0.5, 0.7 - (r - 12) * 0.0125);
 }
 
 // Début de semaine choisi dans Réglages : lundi (par défaut) ou dimanche.
