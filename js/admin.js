@@ -140,7 +140,7 @@ export async function publishPlanOfficial(plan, routines, onDone) {
       kind: "plan", name: meta.name, description: meta.description, level: meta.level || tpl.level, goal: meta.goal || tpl.goal,
       source: "Skullcrusher", order: 40,
       routines: tpl.routines.map(r => ({ ...r, key: safeId(r.key) })),
-      blocks: tpl.blocks.map(b => ({ ...b, days: Object.fromEntries(Object.entries(b.days).map(([d, k]) => [d, safeId(k)])) }))
+      blocks: tpl.blocks.map(b => ({ ...b, days: Object.fromEntries(Object.entries(b.days).map(([d, k]) => [d, Array.isArray(k) ? k.map(safeId) : safeId(k)])) }))
     });
     // Le plan garde le lien : les prochaines publications mettent à jour le même programme.
     const { getPlans, savePlans } = await import("./plans.js");

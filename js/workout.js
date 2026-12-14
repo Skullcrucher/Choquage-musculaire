@@ -5,7 +5,7 @@ import * as db from "./db.js";
 import { weekSessions } from "./week-sessions.js";
 import { unlockAudio, playRestEnd, armLockSound, disarmLockSound, scheduleRestSound, cancelRestSound, restSoundScheduledFor, lockSoundMode } from "./sound.js";
 import { icon, segHtml } from "./icons.js";
-import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger } from "./utils.js";
+import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger, loadPct } from "./utils.js";
 import { getExercises, getRoutines, getWorkouts, getSetsForExercise, invalidate } from "./cache.js";
 import { openExerciseDetail } from "./exercise-detail.js";
 import { parseMusicLink, openSpotifyPlayer, providerName, providerIcon } from "./music.js";
@@ -215,7 +215,7 @@ async function renderStartScreen(container) {
         el.onclick = (e) => {
           if (s.done && !confirm(t("{routine} est déjà faite cette semaine. La refaire ?", { routine: s.routine.name }))) return;
           if (planView.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
-          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week });
+          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week, plan_goal: planView.goal || "", plan_adapt: planView.adapt || "", plan_shown_week: planView.shownWeek || planView.week });
         };
       });
       body.querySelector("#manage-plans").onclick = async () => (await import("./library.js")).openBiblio("plans");
@@ -254,11 +254,23 @@ async function renderStartScreen(container) {
 // Onglet REP MAX : méthode (directe ou Lombardi) et exercices à tester.
 let rmMethod = "lombardi";
 const rmPicked = new Set();
+let rmQuery = "";
 async function drawRepMaxTab(body) {
   const rmMod = await import("./rep-max.js");
-  const [cands, maxes] = await Promise.all([rmMod.candidateExercises(), rmMod.getRepMaxes()]);
-  const extra = [...rmPicked].filter(n => !cands.some(c => c.name === n)).map(n => ({ name: n, group: "" }));
+  const [cands, maxes, library, search] = await Promise.all([
+    rmMod.candidateExercises(), rmMod.getRepMaxes(),
+    // Bibliothèque de l'utilisateur + exercices standards de l'app.
+    Promise.all([getExercises().catch(() => []), import("./exercises-seed.js").then(m => m.EXERCISE_SEED).catch(() => [])])
+      .then(([own, seed]) => [...own, ...seed.map(([name, muscle_group]) => ({ name, muscle_group }))]),
+    import("./exercise-search.js").then(async m => { await m.loadAliases(); return m; }).catch(() => null)
+  ]);
+  // Groupe musculaire de chaque exercice connu (routines, bibliothèque).
+  const groupOf = new Map();
+  library.forEach(e => e?.name && !groupOf.has(e.name) && groupOf.set(e.name, e.muscle_group || ""));
+  cands.forEach(c => c.group && groupOf.set(c.name, c.group));
+  const extra = [...rmPicked].filter(n => !cands.some(c => c.name === n)).map(n => ({ name: n, group: groupOf.get(n) || "" }));
   const list = [...extra, ...cands];
+  const allNames = [...new Set([...list.map(c => c.name), ...library.map(e => e?.name).filter(Boolean)])];
   if (!body.isConnected) return;
   body.innerHTML = `
     <div class="rm-tab">
@@ -272,24 +284,44 @@ async function drawRepMaxTab(body) {
         </button>`).join("")}
       </div>
       <div class="free-head">${t("Exercices à tester")} <span class="muted" id="rm-count"></span></div>
-      <div class="rm-ex-list">
-        ${list.length ? list.map(c => {
-          const m = maxes[c.name.trim().toLowerCase()];
-          return `<label class="rm-ex"><input type="checkbox" data-rm-ex="${esc(c.name)}" ${rmPicked.has(c.name) ? "checked" : ""}>
-            <span class="rm-ex-name">${esc(c.name)}</span>
-            <span class="muted rm-ex-cur">${m ? t("RM {kg} kg", { kg: esc(m.rm) }) : ""}</span></label>`;
-        }).join("") : `<p class="muted">${t("Aucun exercice dans tes routines : ajoute-en un ci-dessous.")}</p>`}
-      </div>
+      <input id="rm-search" type="search" placeholder="🔍 ${t("Rechercher un exercice")}" autocomplete="off" value="${esc(rmQuery)}">
+      <div class="rm-ex-list" id="rm-ex-list"></div>
       <button class="btn btn-secondary btn-compact" id="rm-add-ex" style="margin-top:6px;">+ ${t("Autre exercice")}</button>
       <p class="muted rm-safety">⚠️ ${t("Échauffe-toi bien, garde une technique stricte et fais-toi parer sur les mouvements lourds (développé couché, squat). Arrête la série dès que la technique se dégrade.")}</p>
       <button class="btn btn-primary" id="rm-start">${t("Lancer le test REP MAX")}</button>
     </div>`;
   const count = () => { body.querySelector("#rm-count").textContent = rmPicked.size ? `· ${rmPicked.size}` : ""; };
+  const row = (name) => {
+    const m = maxes[name.trim().toLowerCase()];
+    return `<label class="rm-ex"><input type="checkbox" data-rm-ex="${esc(name)}" ${rmPicked.has(name) ? "checked" : ""}>
+      <span class="rm-ex-name">${esc(name)}</span>
+      <span class="muted rm-ex-cur">${m ? t("RM {kg} kg", { kg: esc(m.rm) }) : ""}</span></label>`;
+  };
+  // Liste : exercices des routines (et cochés) ; en recherche, toute la
+  // bibliothèque (noms français ou anglais, sans accents), cochés en tête.
+  const listEl = body.querySelector("#rm-ex-list");
+  const drawList = () => {
+    const q = rmQuery.trim();
+    let names;
+    if (q.length >= 2 && search) names = search.searchExercises(q, allNames, 40).map(x => x.name);
+    else if (q.length >= 2) names = allNames.filter(n => n.toLowerCase().includes(q.toLowerCase())).slice(0, 40);
+    else names = list.map(c => c.name);
+    // Exercices cochés toujours visibles, en tête.
+    names = [...[...rmPicked].filter(n => !names.includes(n)), ...names];
+    listEl.innerHTML = names.length ? names.map(row).join("")
+      : q.length >= 2 ? `<p class="muted">${t("Aucun exercice trouvé.")}</p><button class="btn btn-secondary btn-compact" id="rm-use-q">+ ${t("Tester « {name} »", { name: esc(q.slice(0, 80)) })}</button>`
+      : `<p class="muted">${t("Aucun exercice dans tes routines : cherche-le ci-dessus.")}</p>`;
+    listEl.querySelectorAll("[data-rm-ex]").forEach(c => c.onchange = () => { if (c.checked) rmPicked.add(c.dataset.rmEx); else rmPicked.delete(c.dataset.rmEx); count(); });
+    const useQ = listEl.querySelector("#rm-use-q");
+    if (useQ) useQ.onclick = () => { rmPicked.add(q.slice(0, 80)); rmQuery = ""; drawRepMaxTab(body); };
+  };
+  const searchEl = body.querySelector("#rm-search");
+  searchEl.oninput = () => { rmQuery = searchEl.value; drawList(); };
+  drawList();
   body.querySelectorAll("[data-rm-method]").forEach(b => b.onclick = () => {
     rmMethod = b.dataset.rmMethod;
     body.querySelectorAll("[data-rm-method]").forEach(x => x.classList.toggle("active", x === b));
   });
-  body.querySelectorAll("[data-rm-ex]").forEach(c => c.onchange = () => { if (c.checked) rmPicked.add(c.dataset.rmEx); else rmPicked.delete(c.dataset.rmEx); count(); });
   body.querySelector("#rm-add-ex").onclick = async () => {
     const { openExercisePicker } = await import("./exercise-picker.js");
     let redraw = null;
@@ -300,7 +332,8 @@ async function drawRepMaxTab(body) {
   };
   body.querySelector("#rm-start").onclick = (e) => {
     if (!rmPicked.size) { toast(t("Coche au moins un exercice à tester.")); return; }
-    startRepMaxWorkout(rmMethod, list.filter(c => rmPicked.has(c.name)), e.currentTarget);
+    rmQuery = "";
+    startRepMaxWorkout(rmMethod, [...rmPicked].map(n => ({ name: n, group: groupOf.get(n) || "" })), e.currentTarget);
   };
   count();
 }
@@ -357,15 +390,22 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
     const now = new Date();
     const title = routine ? routine.name : t("Séance du {date}", { date: now.toLocaleDateString(locale()) });
     // Routine et plan d'origine : suivi du plan d'entraînement.
-    const extra = { routine_id: routine?.id || null, ...(planInfo || {}) };
+    const { plan_shown_week: shownWeek, ...planFields } = planInfo || {};
+    const extra = { routine_id: routine?.id || null, ...planFields };
+    // Objectif de la semaine qui adapte la séance (force, hypertrophie…).
+    const plansMod = planInfo?.plan_adapt ? await import("./plans.js").catch(() => null) : null;
+    const adapt = plansMod?.GOAL_RULES[planInfo.plan_adapt] ? planInfo.plan_adapt : "";
     const id = await withTimeout(db.createWorkout({ title, start_time: now.toISOString(), extra }), 15000, t("Création de la séance"));
 
-    const routineExercises = routine?.exercises || [];
+    const baseExercises = routine?.exercises || [];
+    const routineExercises = adapt ? baseExercises.map(e => plansMod.adaptExercise(e, adapt)) : baseExercises;
     await db.loadRestPrefs().catch(() => null);
-    const plans = await Promise.all(routineExercises.map(ex => plannerFor(ex.exercise_name, ex.target_kg ?? null).catch(() => ({ last: [], planner: null }))));
+    const plans = await Promise.all(routineExercises.map(ex => plannerFor(ex.exercise_name, ex.adapted ? null : (ex.target_kg ?? null)).catch(() => ({ last: [], planner: null }))));
 
     currentWorkout = {
       id, title, start_time: now.toISOString(), routine_id: routine?.id || null,
+      plan_week: shownWeek || planInfo?.plan_week || null, plan_goal: planInfo?.plan_goal || "", // objectif de la semaine du plan
+      plan_adapt: adapt, // séance adaptée à cet objectif (séries, reps, repos, charges)
       presence: presenceDefault(), // statut « à la salle » visible par les amis
       playlist_url: routine?.playlist_url || "",
       exercises: routineExercises.map((ex, i) => {
@@ -373,11 +413,12 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
         const targetCount = ex.target_sets || 3;
         const goal = targetRepsOf(ex.reps_target);
         // Charge : plan > progression acceptée > RM (Lombardi) > dernière séance.
-        const kgAt = (j) => planner ? planner.kgAt(j, goal ?? lastSets[j]?.reps) : (ex.target_kg ?? lastSets[j]?.weight_kg ?? null);
+        const kgAt = (j) => ex.adapted ? adaptedKg(ex, baseExercises[i], planner, lastSets, goal)
+          : planner ? planner.kgAt(j, goal ?? lastSets[j]?.reps) : (ex.target_kg ?? lastSets[j]?.weight_kg ?? null);
         const sets = Array.from({ length: targetCount }, (_, j) => ({
           id: null, set_index: j + 1, set_type: defaultSetType(),
           // Charge calculée (RM, progression) : reps visées ; sinon celles de la dernière séance.
-          weight_kg: kgAt(j), reps: (["rm", "progression"].includes(planner?.source) && goal) ? goal : (lastSets[j]?.reps ?? null),
+          weight_kg: kgAt(j), reps: ((ex.adapted || ["rm", "progression"].includes(planner?.source)) && goal) ? goal : (lastSets[j]?.reps ?? null),
           target_reps: ex.reps_target || "", done: false
         }));
         return {
@@ -386,7 +427,8 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
           reps_target: ex.reps_target || "", target_sets: ex.target_sets || 0, target_kg: ex.target_kg ?? null,
           cue: ex.cue || "", // consigne courte venue de l'import du plan
           unilateral: db.isUnilateral(ex.exercise_name), // reps par côté
-          rest_timer_seconds: restSecondsFor(ex.exercise_name, ex.rest_seconds),
+          // Semaine adaptée : repos de l'objectif (force 3 min, hypertrophie 1 min 30…).
+          rest_timer_seconds: ex.adapted && ex.rest_seconds ? ex.rest_seconds : restSecondsFor(ex.exercise_name, ex.rest_seconds),
           sets
         };
       })
@@ -429,6 +471,7 @@ function renderActiveWorkout(container) {
         ${currentWorkout.presence !== false ? `<span class="live-dot"></span>${t("À la salle")}` : `👻 ${t("Invisible")}`}
       </button>
     </div>
+    ${currentWorkout.plan_goal ? `<div class="plan-goal workout-goal" id="workout-goal"></div>` : ""}
     <div id="workout-music"></div>
     <div id="exercise-list"></div>
     <button class="btn btn-secondary btn-compact" id="add-exercise" style="margin-top:6px;">+ ${t("Ajouter un exercice")}</button>
@@ -441,6 +484,13 @@ function renderActiveWorkout(container) {
   startWorkoutClock(container.querySelector("#workout-clock span"));
   renderExerciseList(container.querySelector("#exercise-list"));
   renderWorkoutMusic(container.querySelector("#workout-music"));
+  // Objectif de la semaine du plan (hypertrophie, force…), rappelé en séance.
+  const goalEl = container.querySelector("#workout-goal");
+  if (goalEl) import("./plans.js").then(m => {
+    const g = m.BLOCK_GOALS[currentWorkout?.plan_goal];
+    if (!g || !goalEl.isConnected) { goalEl?.remove(); return; }
+    goalEl.innerHTML = `${currentWorkout.plan_week ? `<b>${t("Semaine {n}", { n: currentWorkout.plan_week })}</b> · ` : ""}${m.blockGoalHtml({ goal: currentWorkout.plan_goal }, { hint: !m.GOAL_RULES[currentWorkout.plan_adapt] })}${m.GOAL_RULES[currentWorkout.plan_adapt] ? ` <span class="goal-hint">${esc(t("Séances adaptées : {rule}", { rule: t(m.GOAL_RULES[currentWorkout.plan_adapt].text) }))}</span>` : ""}`;
+  }).catch(() => goalEl.remove());
   container.querySelector("#add-exercise").onclick = () => openAddExerciseModal();
   container.querySelector("#finish-workout").onclick = finishWorkout;
   container.querySelector("#cancel-workout").onclick = cancelWorkout;
@@ -922,6 +972,21 @@ async function plannerFor(exerciseName, targetKg = null) {
   const planner = await rmMod.loadPlanner(exerciseName, { sets: all, last, targetKg }).catch(() => null);
   return { last, planner };
 }
+// Charge d'une séance adaptée à l'objectif de la semaine : RM (testée ou
+// historique) × part de la RM pour les reps visées ; à défaut, la charge
+// de la routine ou de la dernière séance ramenée à ces reps (Lombardi).
+function adaptedKg(ex, base, planner, lastSets, goalReps) {
+  const pct = ex.adapted === "puissance" ? 0.65 : ex.adapted === "decharge" ? 0.6 : loadPct(goalReps || 10);
+  const baseReps = targetRepsOf(base?.reps_target);
+  const last = lastSets.find(s => s.weight_kg > 0 && s.reps > 0 && s.set_type !== "warmup");
+  const rm = planner?.ref?.rm
+    || (base?.target_kg > 0 && baseReps ? base.target_kg / loadPct(baseReps) : 0)
+    || (last ? last.weight_kg / loadPct(last.reps) : 0);
+  if (!(rm > 0)) return null;
+  const step = rm * pct < 20 ? 1 : 2.5;
+  return Math.max(step, Math.floor(rm * pct / step) * step);
+}
+
 // Reps visées d'une fourchette (« 8-10 » → 10) : la charge proposée doit
 // permettre d'atteindre le haut de la fourchette.
 function targetRepsOf(range) {

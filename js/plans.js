@@ -63,6 +63,84 @@ function dowLabel(dow, style = "short") {
   return new Date(2024, 0, dow).toLocaleDateString(locale(), { weekday: style });
 }
 
+// Objectif d'un bloc (donc de chacune de ses semaines), affiché dans le
+// plan et pendant la séance. Sans choix, il est deviné d'après le nom du bloc.
+// i18n-keys: "Hypertrophie", "Force", "Endurance musculaire", "Puissance", "Décharge", "Test des max"
+// i18n-keys: "8 à 12 reps, repos 1 min 30 : volume et contrôle.", "3 à 5 reps lourdes, repos 3 min : charge maximale.", "15 à 20 reps, repos 45 s : enchaîne.", "3 à 5 reps explosives, charge moyenne, repos 2 min 30.", "Charges allégées (≈ 60 %), moins de séries : récupère.", "Teste tes RM (onglet Rep max)."
+export const BLOCK_GOALS = {
+  hypertrophie: { icon: "💪", label: "Hypertrophie", hint: "8 à 12 reps, repos 1 min 30 : volume et contrôle." },
+  force: { icon: "🏋️", label: "Force", hint: "3 à 5 reps lourdes, repos 3 min : charge maximale." },
+  endurance: { icon: "🔁", label: "Endurance musculaire", hint: "15 à 20 reps, repos 45 s : enchaîne." },
+  puissance: { icon: "⚡", label: "Puissance", hint: "3 à 5 reps explosives, charge moyenne, repos 2 min 30." },
+  decharge: { icon: "🧘", label: "Décharge", hint: "Charges allégées (≈ 60 %), moins de séries : récupère." },
+  test: { icon: "🏆", label: "Test des max", hint: "Teste tes RM (onglet Rep max)." }
+};
+const GOAL_WORDS = [
+  ["test", /test/], ["decharge", /d[ée]charge|deload|r[ée]cup|l[ée]g[eè]r/],
+  ["hypertrophie", /hypertroph|volume|masse/], ["force", /force|strength|lourd|peak|\bmax\b/],
+  ["endurance", /endurance|r[ée]sistance|circuit/], ["puissance", /puissance|power|explosi/]
+];
+export function blockGoal(b) {
+  if (b?.goal && BLOCK_GOALS[b.goal]) return b.goal;
+  const n = String(b?.name || "").toLowerCase();
+  return GOAL_WORDS.find(([, re]) => re.test(n))?.[0] || "";
+}
+// « 💪 Hypertrophie » (+ conseil) pour un bloc, ou "" s'il n'a pas d'objectif.
+export function blockGoalHtml(b, { hint = false } = {}) {
+  const g = BLOCK_GOALS[blockGoal(b)];
+  if (!g) return "";
+  return `<span class="goal-chip">${g.icon} ${esc(t(g.label))}</span>${hint ? ` <span class="goal-hint">${esc(t(g.hint))}</span>` : ""}`;
+}
+// Séances adaptées à l'objectif de la semaine : la même routine sert à
+// tous les blocs, l'app ajuste séries, reps, repos et charges (pas besoin
+// de dupliquer la routine). pct : part de la RM (sinon d'après les reps).
+// i18n-keys: "8 à 12 reps, repos 1 min 30, charge ≈ 70 à 75 % de ta RM", "3 à 5 reps, repos 3 min, charge ≈ 85 % de ta RM", "15 à 20 reps, repos 45 s, charge ≈ 60 % de ta RM", "3 à 5 reps explosives, repos 2 min 30, charge ≈ 65 % de ta RM", "Reps de la routine, 40 % de séries en moins, charge ≈ 60 % de ta RM"
+export const GOAL_RULES = {
+  hypertrophie: { reps: "8-12", rest: 90, text: "8 à 12 reps, repos 1 min 30, charge ≈ 70 à 75 % de ta RM" },
+  force: { reps: "3-5", rest: 180, text: "3 à 5 reps, repos 3 min, charge ≈ 85 % de ta RM" },
+  endurance: { reps: "15-20", rest: 45, text: "15 à 20 reps, repos 45 s, charge ≈ 60 % de ta RM" },
+  puissance: { reps: "3-5", rest: 150, pct: 0.65, text: "3 à 5 reps explosives, repos 2 min 30, charge ≈ 65 % de ta RM" },
+  decharge: { setsFactor: 0.6, pct: 0.6, text: "Reps de la routine, 40 % de séries en moins, charge ≈ 60 % de ta RM" }
+};
+// Le bloc adapte-t-il ses séances ? Objectif choisi (pas deviné) et option
+// laissée cochée. → clé d'objectif ou "".
+export const blockAdapt = (b) => (b?.goal && GOAL_RULES[b.goal] && b.adapt !== false ? b.goal : "");
+export function weekAdapt(plan, week) {
+  let acc = 0;
+  for (const b of plan?.blocks || []) { acc += b.weeks || 0; if (week <= acc) return blockAdapt(b); }
+  return "";
+}
+// Exercice d'une routine tel qu'il se fait cette semaine-là.
+export function adaptExercise(ex, goal) {
+  const r = GOAL_RULES[goal];
+  if (!r || !ex) return ex;
+  // Exercice sans reps chiffrées (gainage « 45 s », cardio « 20 min ») : inchangé.
+  if (ex.reps_target && !/\d/.test(String(ex.reps_target))) return ex;
+  if (/(s|sec|min)\s*$/i.test(String(ex.reps_target || ""))) return ex;
+  return {
+    ...ex,
+    reps_target: r.reps || ex.reps_target,
+    target_sets: r.setsFactor ? Math.max(1, Math.round((Number(ex.target_sets) || 3) * r.setsFactor)) : ex.target_sets,
+    rest_seconds: r.rest || ex.rest_seconds,
+    adapted: goal
+  };
+}
+
+// Objectif de la semaine n (1…) d'un plan.
+export function weekGoal(plan, week) {
+  let acc = 0;
+  for (const b of plan?.blocks || []) { acc += b.weeks || 0; if (week <= acc) return blockGoal(b); }
+  return "";
+}
+
+// Séances d'un jour du plan : un id (format d'origine) ou une liste d'ids
+// (plusieurs séances le même jour, ex. matin et soir). packDay garde le
+// format d'origine quand il n'y en a qu'une.
+export const dayIds = (v) => (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean);
+export const packDay = (ids) => { const l = [...new Set(dayIds(ids))]; return l.length > 1 ? l : l[0]; };
+export const blockIds = (b) => Object.values(b?.days || {}).flatMap(dayIds);
+export const blockSessionCount = (b) => blockIds(b).length;
+
 export const totalWeeks = (plan) => (plan.blocks || []).reduce((n, b) => n + (b.weeks || 0), 0);
 
 // Où en est le plan à une date : semaine (1…), bloc, routine du jour.
@@ -77,7 +155,7 @@ export function planPosition(plan, date = new Date()) {
   let acc = 0;
   for (const [i, b] of plan.blocks.entries()) {
     if (weekIdx < acc + b.weeks) {
-      return { status: "running", week: weekIdx + 1, total, blockIndex: i, block: b, blockWeek: weekIdx - acc + 1, routineId: b.days?.[dowOf(today)] || "" };
+      return { status: "running", week: weekIdx + 1, total, blockIndex: i, block: b, blockWeek: weekIdx - acc + 1, routineIds: dayIds(b.days?.[dowOf(today)]), routineId: dayIds(b.days?.[dowOf(today)])[0] || "" };
     }
     acc += b.weeks;
   }
@@ -96,22 +174,34 @@ function weekCells(plan, date, routines, workouts) {
   const pos = planPosition(plan, date);
   const monday = mondayOf(date);
   const todayKey = dayStr(new Date());
-  return weekDows().map((dow, i) => {
+  return weekDows().flatMap((dow, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
     const p = planPosition(plan, d);
-    const routine = p.status === "running" ? routines.find(r => r.id === p.routineId) : null;
+    const list = p.status === "running" ? p.routineIds.map(id => routines.find(r => r.id === id)).filter(Boolean) : [];
     const key = dayStr(d);
-    return { dow, date: d, routine, done: routine && doneOn(workouts, d, routine), today: key === todayKey, past: key < todayKey, inPlan: p.status === "running", pos };
+    const cell = (routine, slot) => ({ dow, date: d, slot, routine, done: routine && doneOn(workouts, d, routine), today: key === todayKey, past: key < todayKey, inPlan: p.status === "running", pos });
+    return list.length ? list.map((r, k) => cell(r, k)) : [cell(null, 0)];
   });
 }
 
 function weekStripHtml(cells) {
-  return `<div class="plan-week">${cells.map(c => `
-    <div class="plan-day ${c.today ? "today" : ""} ${c.done ? "done" : ""} ${c.missed ? "missed" : ""} ${c.moved ? "moved" : ""} ${c.inPlan ? "" : "off"}">
+  // Plusieurs séances le même jour : une seule case, séances l'une sous l'autre.
+  const days = [];
+  cells.forEach(c => { const last = days[days.length - 1]; if (last && last[0].dow === c.dow) last.push(c); else days.push([c]); });
+  return `<div class="plan-week">${days.map(list => {
+    const c = list[0];
+    const withR = list.filter(x => x.routine);
+    const allDone = withR.length ? withR.every(x => x.done) : list.some(x => x.done);
+    const missed = list.some(x => x.missed), moved = list.some(x => x.moved);
+    const mark = !c.inPlan ? "" : allDone ? "✓" : missed ? "✗" : moved ? "↷" : withR.length > 1 ? `${withR.filter(x => x.done).length}/${withR.length}` : withR.length ? "●" : "–";
+    const names = withR.length ? withR.map(x => `${x.done ? "✓ " : ""}${esc(x.routine.name)}`).join("<br>") : missed ? t("Manquée") : moved ? t("Décalée") : c.inPlan ? t("Repos") : "";
+    return `
+    <div class="plan-day ${c.today ? "today" : ""} ${allDone ? "done" : ""} ${missed ? "missed" : ""} ${moved ? "moved" : ""} ${c.inPlan ? "" : "off"} ${withR.length > 1 ? "multi" : ""}">
       <span class="plan-dow">${esc(dowLabel(c.dow, "narrow"))}</span>
-      <span class="plan-mark">${!c.inPlan ? "" : c.done ? "✓" : c.missed ? "✗" : c.moved ? "↷" : c.routine ? "●" : "–"}</span>
-      <span class="plan-rname">${c.routine ? esc(c.routine.name) : c.missed ? t("Manquée") : c.moved ? t("Décalée") : c.inPlan ? t("Repos") : ""}</span>
-    </div>`).join("")}</div>`;
+      <span class="plan-mark">${mark}</span>
+      <span class="plan-rname">${names}</span>
+    </div>`;
+  }).join("")}</div>`;
 }
 
 // Carte « aujourd'hui » de l'écran Séance (null si pas de plan actif).
@@ -156,7 +246,8 @@ export async function todayPlanCard({ compact = false } = {}) {
     // Séance du jour : la prochaine de la file (ordre du plan, en tenant
     // compte de celles déjà faites), ou une séance en retard à rattraper.
     const wk = planWeek(plan, new Date(), routines, workouts);
-    const todayCell = wk.cells.find(c => c.today);
+    const todayCells = wk.cells.filter(c => c.today);
+    const todayCell = todayCells.find(c => c.routine && !c.done) || todayCells.find(c => c.routine) || todayCells[0];
     const already = !!todayCell?.done;
     const catchUp = !todayCell?.routine && wk.slots.find(x => x.overdue)?.routine;
     routine = todayCell?.routine || catchUp || null;
@@ -170,6 +261,7 @@ export async function todayPlanCard({ compact = false } = {}) {
         </div>
       </div>` : ""}
       <div class="muted" style="font-size:13px; margin-bottom:6px;">${t("Semaine {w}/{total} · {block} (semaine {bw}/{bweeks})", { w: pos.week, total: pos.total, block: esc(pos.block.name || t("Bloc {n}", { n: pos.blockIndex + 1 })), bw: pos.blockWeek, bweeks: pos.block.weeks })}</div>
+      ${blockGoal(pos.block) ? `<div class="plan-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(pos.block, { hint: true })}</div>` : ""}
       ${weekStripHtml(stripCells(plan, new Date(), routines, workouts))}
       ${compact ? "" : routine
         ? (already ? `<p class="muted" style="margin:8px 0 0;">✓ ${t("{routine} faite aujourd'hui. Bien joué !", { routine: esc(routine.name) })}</p>`
@@ -201,7 +293,7 @@ function stripCells(plan, date, routines, workouts) {
 export async function planRoutineIds() {
   const { plans } = await getPlans();
   const ids = new Set();
-  plans.forEach(p => (p.blocks || []).forEach(b => Object.values(b.days || {}).forEach(id => { if (id) ids.add(id); })));
+  plans.forEach(p => (p.blocks || []).forEach(b => blockIds(b).forEach(id => ids.add(id))));
   return ids;
 }
 
@@ -268,10 +360,17 @@ export function planWeek(plan, date, routines, workouts) {
     remaining.splice(i >= 0 ? i : 0, 1);
   }
   const todayKey = dayStr(new Date());
-  const doneByDay = new Map();
-  done.forEach(d => { const k = dayStr(new Date(d.w.start_time)); if (!doneByDay.has(k)) doneByDay.set(k, d); });
-  // Prochains jours d'entraînement (aujourd'hui compris) sans séance faite.
-  const upcoming = sched.filter(c => dayStr(c.date) >= todayKey && !doneByDay.has(dayStr(c.date)));
+  // Séance faite → case du même jour : même routine d'abord, puis une autre
+  // case prévue, puis le jour de repos (plusieurs séances par jour possibles).
+  const doneOfCell = new Map();
+  done.forEach(d => {
+    const k = dayStr(new Date(d.w.start_time));
+    const free = cells.filter(c => dayStr(c.date) === k && !doneOfCell.has(c));
+    const c = free.find(x => x.routine?.id === d.routine.id) || free.find(x => x.inPlan && x.routine) || free.find(x => !x.routine);
+    if (c) doneOfCell.set(c, d);
+  });
+  // Prochaines séances prévues (aujourd'hui compris) pas encore faites.
+  const upcoming = sched.filter(c => dayStr(c.date) >= todayKey && !doneOfCell.has(c));
   // Répartition intelligente : dans l'ordre du plan, sauf si la séance
   // suivante sollicite surtout des muscles travaillés les 2 jours d'avant
   // (moins de 48 h de récupération) : on prend alors la suivante qui les
@@ -297,10 +396,9 @@ export function planWeek(plan, date, routines, workouts) {
   }
   const overdue = remaining; // pas de jour libre restant
   // Jours passés sans séance : les premiers portent les séances en retard.
-  const pastEmpty = sched.filter(c => dayStr(c.date) < todayKey && !doneByDay.has(dayStr(c.date)));
+  const pastEmpty = sched.filter(c => dayStr(c.date) < todayKey && !doneOfCell.has(c));
   const view = cells.map(c => {
-    const key = dayStr(c.date);
-    const d = doneByDay.get(key);
+    const d = doneOfCell.get(c);
     if (d) return { ...c, routine: d.routine, done: true, workout: d.w };
     const pl = planned.find(x => x.cell === c);
     if (pl) return { ...c, routine: pl.routine, done: false };
@@ -360,6 +458,7 @@ export async function planSessionsHtml(weekOffset = 0) {
   })();
   const otherWeekCard = offset ? `<div class="card plan-card"><div class="card-title">📅 ${esc(plan.name)}</div>
       <div class="muted" style="font-size:13px; margin-bottom:6px;">${esc(tpos.block?.name || t("Bloc {n}", { n: (tpos.blockIndex ?? 0) + 1 }))} · ${range}</div>
+      ${tpos.block && blockGoal(tpos.block) ? `<div class="plan-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(tpos.block, { hint: true })}</div>` : ""}
       ${weekStripHtml(stripCells(plan, target, routines, workouts))}</div>` : "";
   const html = `
     <div class="plan-week-nav">
@@ -386,7 +485,7 @@ export async function planSessionsHtml(weekOffset = 0) {
       </div>`).join("") : `<p class="muted">😴 ${t("Pas de séance prévue cette semaine.")}</p>`}
     <button class="btn btn-secondary btn-sm" id="plan-replace-ex" style="margin-top:6px;">🔁 ${t("Remplacer un exercice dans tout le plan")}</button>
   `;
-  return { html, sessions: ordered, plan, week: pos.week, card: offset ? null : card, weekOffset: offset, otherWeek: offset !== 0 };
+  return { html, sessions: ordered, plan, week: pos.week, shownWeek: shown, goal: weekGoal(plan, shown), adapt: weekAdapt(plan, shown), card: offset ? null : card, weekOffset: offset, otherWeek: offset !== 0 };
 }
 
 // ==================== SUIVI DE PLAN (Historique) ====================
@@ -436,9 +535,9 @@ function planProgressLine(plan, routines, workouts) {
 // Où une routine est utilisée : plan en cours (jours), autres plans.
 export async function routineUsage(routineId) {
   const { plans, active } = await getPlans();
-  const usedIn = plans.filter(p => (p.blocks || []).some(b => Object.values(b.days || {}).includes(routineId)));
+  const usedIn = plans.filter(p => (p.blocks || []).some(b => blockIds(b).includes(routineId)));
   const act = usedIn.find(p => p.id === active) || null;
-  const days = act ? [...new Set(act.blocks.flatMap(b => Object.entries(b.days || {}).filter(([, id]) => id === routineId).map(([d]) => +d)))].sort() : [];
+  const days = act ? [...new Set(act.blocks.flatMap(b => Object.entries(b.days || {}).filter(([, v]) => dayIds(v).includes(routineId)).map(([d]) => +d)))].sort() : [];
   return { active: act, days: days.map(d => dowLabel(d, "long")), others: usedIn.filter(p => p.id !== active).map(p => p.name) };
 }
 
@@ -595,9 +694,9 @@ export async function renderPlans(content) {
       const pos = planPosition(p);
       const status = pos.status === "upcoming" ? t("Commence le {date}", { date: parseDay(p.start_date).toLocaleDateString(locale(), { day: "numeric", month: "long" }) })
         : pos.status === "done" ? t("Terminé") : t("Semaine {w}/{total}", { w: pos.week, total: pos.total });
-      const ids = [...new Set((p.blocks || []).flatMap(b => Object.values(b.days || {})).filter(Boolean))];
+      const ids = [...new Set((p.blocks || []).flatMap(blockIds))];
       const rs = ids.map(id => routines.find(r => r.id === id)).filter(Boolean);
-      const perWeek = Math.max(0, ...(p.blocks || []).map(b => Object.keys(b.days || {}).length));
+      const perWeek = Math.max(0, ...(p.blocks || []).map(blockSessionCount));
       return `
       <div class="card fold ${p.id === active ? "plan-active" : ""}" data-fold="${esc(p.id)}">
         <div class="fold-head">
@@ -614,7 +713,7 @@ export async function renderPlans(content) {
         ${pos.status === "running" ? `<div class="fold-bar"><div style="width:${Math.round((pos.week - 1) / pos.total * 100)}%"></div></div>` : ""}
         <div class="fold-body">
           ${p.source?.official ? `<div class="muted" style="font-size:12px; margin-bottom:4px;">⭐ ${t("Programme Skullcrusher")}</div>` : p.source?.owner_name ? `<div class="muted" style="font-size:12px; margin-bottom:4px;">${t("Ajouté depuis le plan de {name}", { name: esc(p.source.owner_name) })}</div>` : ""}
-          <div class="muted" style="font-size:13px; margin-bottom:8px;">${(p.blocks || []).map(b => `${esc(b.name || "")} ${b.weeks} ${t("sem.")}`).join(" → ")}</div>
+          <div class="muted" style="font-size:13px; margin-bottom:8px;">${(p.blocks || []).map(b => `${BLOCK_GOALS[blockGoal(b)]?.icon || ""} ${esc(b.name || "")} ${b.weeks} ${t("sem.")}`.trim()).join(" → ")}</div>
           ${p.id === active && pos.status === "running" ? weekStripHtml(stripCells(p, new Date(), routines, workouts)) : ""}
           ${rs.length ? `<div class="plan-routines"><span class="muted">${t("Séances du plan :")}</span> ${rs.map(r => `<button class="chip chip-sm" data-redit="${esc(r.id)}">✏️ ${esc(r.name)}</button>`).join("")}</div>` : ""}
           <div class="btn-row btn-row-wrap" style="margin-top:8px;">
@@ -733,13 +832,15 @@ export function openPlanPreview(plan, routines, { active = false, onActivate = n
   const weekHtml = () => {
     const at = blockAtWeek(plan, week);
     const monday = new Date(start); monday.setDate(start.getDate() + 7 * (week - 1));
-    const days = at ? weekDows().filter(d => at.block.days?.[d]) : [];
-    const sessions = days.map(d => {
-      const r = byId.get(at.block.days[d]);
+    const days = at ? weekDows().flatMap(d => dayIds(at.block.days?.[d]).map((id, k, all) => ({ d, id, k, n: all.length }))) : [];
+    const adapt = at ? blockAdapt(at.block) : "";
+    const sessions = days.map(({ d, id, k, n }) => {
+      const r0 = byId.get(id);
+      const r = r0 && adapt ? { ...r0, exercises: (r0.exercises || []).map(e => adaptExercise({ ...e, target_kg: null }, adapt)) } : r0;
       const date = new Date(monday); date.setDate(monday.getDate() + ((d - dowOf(monday) + 7) % 7));
       return `<div class="pv-session">
         <div class="pv-session-head">
-          <span class="pv-day">${esc(dowLabel(d, "long"))} <small>${date.toLocaleDateString(locale(), { day: "numeric", month: "short" })}</small></span>
+          <span class="pv-day">${esc(dowLabel(d, "long"))} <small>${date.toLocaleDateString(locale(), { day: "numeric", month: "short" })}${n > 1 ? ` · ${t("séance {k}/{n}", { k: k + 1, n })}` : ""}</small></span>
           <span class="pv-routine">${esc(r?.name || t("Séance supprimée"))}</span>
         </div>
         ${r ? (r.exercises || []).map(exRow).join("") || `<p class="muted" style="margin:6px 0 0;">${t("Aucun exercice.")}</p>` : ""}
@@ -755,12 +856,13 @@ export function openPlanPreview(plan, routines, { active = false, onActivate = n
         </div>
         <button class="btn btn-secondary btn-sm" data-pv-step="1" ${week >= total ? "disabled" : ""}>›</button>
       </div>
+      ${at && blockGoal(at.block) ? `<div class="plan-goal pv-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(at.block, { hint: !blockAdapt(at.block) })}${blockAdapt(at.block) ? `<br><span class="goal-hint">${t("Séances adaptées : {rule}", { rule: esc(t(GOAL_RULES[blockAdapt(at.block)].text)) })}</span>` : ""}</div>` : ""}
       ${sessions || `<p class="muted">${t("Semaine de repos.")}</p>`}`;
   };
 
   openModal(`
     <h3 style="margin-bottom:2px;">${esc(plan.name)}</h3>
-    <p class="muted" style="margin-top:0; font-size:13px;">${(plan.blocks || []).map(b => `${esc(b.name || "")} ${b.weeks} ${t("sem.")}`).join(" → ")}</p>
+    <p class="muted" style="margin-top:0; font-size:13px;">${(plan.blocks || []).map(b => `${BLOCK_GOALS[blockGoal(b)]?.icon || ""} ${esc(b.name || "")} ${b.weeks} ${t("sem.")}`.trim()).join(" → ")}</p>
     <div class="pv-strip" id="pv-strip">
       ${Array.from({ length: total }, (_, i) => `<button class="pv-wk b${weekBlocks[i] % 4} ${pos.status === "running" && pos.week === i + 1 ? "now" : ""}" data-pv-week="${i + 1}">${i + 1}</button>`).join("")}
     </div>
@@ -792,7 +894,7 @@ export function openPlanPreview(plan, routines, { active = false, onActivate = n
 export async function openReplaceExercise(plan, onDone = () => {}) {
   const [routines, library] = await Promise.all([getRoutines(), import("./cache.js").then(c => c.getExercises())]);
   const { EXERCISE_SEED } = await import("./exercises-seed.js");
-  const ids = new Set((plan.blocks || []).flatMap(b => Object.values(b.days || {})).filter(Boolean));
+  const ids = new Set((plan.blocks || []).flatMap(blockIds));
   const planRoutines = routines.filter(r => ids.has(r.id));
   const uses = new Map(); // exercice → routines
   planRoutines.forEach(r => (r.exercises || []).forEach(e => {
@@ -883,6 +985,9 @@ function openPlanEditor(plan, routines, onSaved) {
         const b = state.blocks[+el.dataset.block];
         b.name = el.querySelector(".pl-bname").value.trim().slice(0, 40);
         b.weeks = Math.max(1, Math.min(52, parseInt(el.querySelector(".pl-bweeks").value, 10) || 1));
+        b.goal = el.querySelector(".pl-bgoal").value || "";
+        const ad = el.querySelector(".pl-badapt");
+        if (ad) b.adapt = ad.checked; else delete b.adapt;
       });
     };
     // Jour sélectionné (bloc, jour) : la liste des séances s'ouvre dessous.
@@ -896,16 +1001,26 @@ function openPlanEditor(plan, routines, onSaved) {
             <div><label>${t("Semaines")}</label><input class="pl-bweeks" type="number" min="1" max="52" value="${esc(b.weeks)}"></div>
             ${state.blocks.length > 1 ? `<button class="btn btn-sm btn-danger" data-bdel="${i}" style="width:auto;">✕</button>` : "<span></span>"}
           </div>
+          <label>${t("Objectif de ces semaines")}</label>
+          <select class="pl-bgoal">
+            <option value="">${blockGoal({ name: b.name }) && !b.goal ? t("Auto : {goal}", { goal: esc(t(BLOCK_GOALS[blockGoal({ name: b.name })].label)) }) : "—"}</option>
+            ${Object.entries(BLOCK_GOALS).map(([k, g]) => `<option value="${k}" ${b.goal === k ? "selected" : ""}>${g.icon} ${esc(t(g.label))}</option>`).join("")}
+          </select>
+          ${GOAL_RULES[b.goal] ? `<label class="pl-adapt"><input type="checkbox" class="pl-badapt" ${b.adapt !== false ? "checked" : ""}>
+            <span>${t("Adapter les séances à cet objectif")}<small class="muted">${esc(t(GOAL_RULES[b.goal].text))} · ${t("les mêmes routines servent à tous les blocs, inutile de les dupliquer.")}</small></span></label>`
+            : BLOCK_GOALS[blockGoal(b)] ? `<p class="muted" style="font-size:12px; margin:4px 0 0;">${esc(t(BLOCK_GOALS[blockGoal(b)].hint))}${!b.goal ? ` ${t("Choisis l'objectif pour adapter automatiquement séries, reps et charges.")}` : ""}</p>` : ""}
           <div class="pl-week">
-            ${weekDows().map(dow => { const id = b.days?.[dow] || ""; return `<button type="button" class="pl-day ${id ? "on" : ""} ${pick && pick[0] === i && pick[1] === dow ? "sel" : ""}" data-pday="${i}:${dow}">
-              <b>${esc(dowLabel(dow, "short"))}</b><small>${id ? esc(shortName(id)) : t("Repos")}</small></button>`; }).join("")}
+            ${weekDows().map(dow => { const ids = dayIds(b.days?.[dow]); return `<button type="button" class="pl-day ${ids.length ? "on" : ""} ${ids.length > 1 ? "multi" : ""} ${pick && pick[0] === i && pick[1] === dow ? "sel" : ""}" data-pday="${i}:${dow}">
+              <b>${esc(dowLabel(dow, "short"))}</b>${ids.length ? ids.map(id => `<small>${esc(shortName(id))}</small>`).join("") : `<small>${t("Repos")}</small>`}</button>`; }).join("")}
           </div>
           ${pick && pick[0] === i ? `<div class="pl-pick">
-            <div class="pl-pick-title">${t("Séance du {day}", { day: esc(dowLabel(pick[1], "long")) })}</div>
-            <button type="button" data-pset="" class="${!b.days?.[pick[1]] ? "cur" : ""}"><span>😴 ${t("Repos")}</span></button>
-            ${routines.map(r => `<button type="button" data-pset="${esc(r.id)}" class="${b.days?.[pick[1]] === r.id ? "cur" : ""}"><span>${esc(r.name)}</span><small>${tn((r.exercises || []).length, "{n} exercice", "{n} exercices")}</small></button>`).join("")}
+            <div class="pl-pick-title">${t("Séances du {day}", { day: esc(dowLabel(pick[1], "long")) })}</div>
+            <p class="muted pl-pick-help">${t("Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.")}</p>
+            <button type="button" data-pset="" class="${!dayIds(b.days?.[pick[1]]).length ? "cur" : ""}"><span>😴 ${t("Repos")}</span></button>
+            ${routines.map(r => { const k = dayIds(b.days?.[pick[1]]).indexOf(r.id); return `<button type="button" data-pset="${esc(r.id)}" class="${k >= 0 ? "cur" : ""}"><span>${k >= 0 ? `<b class="pl-order">${k + 1}</b> ` : ""}${esc(r.name)}</span><small>${tn((r.exercises || []).length, "{n} exercice", "{n} exercices")}</small></button>`; }).join("")}
+            <button type="button" class="pl-pick-ok" data-pdone>${t("OK")}</button>
           </div>` : ""}
-          <p class="muted" style="font-size:12px; margin:6px 0 0;">${tn(Object.keys(b.days || {}).length, "{n} séance par semaine", "{n} séances par semaine")} · ${t("Touche un jour pour choisir sa séance.")}</p>
+          <p class="muted" style="font-size:12px; margin:6px 0 0;">${tn(blockSessionCount(b), "{n} séance par semaine", "{n} séances par semaine")} · ${t("Touche un jour pour choisir sa séance.")}</p>
           ${i > 0 ? `<button class="btn btn-sm btn-secondary" data-bcopy="${i}" style="margin-top:6px; width:auto;">${t("Copier la semaine du bloc précédent")}</button>` : ""}
         </div>`).join("");
       const total = state.blocks.reduce((n, b) => n + (b.weeks || 0), 0);
@@ -916,23 +1031,29 @@ function openPlanEditor(plan, routines, onSaved) {
         pick = pick && pick[0] === bi && pick[1] === dow ? null : [bi, dow];
         draw();
       });
+      m.querySelectorAll("[data-pdone]").forEach(b => b.onclick = () => { readBlocks(); pick = pick && pick[1] < 7 ? [pick[0], pick[1] + 1] : null; draw(); });
       m.querySelectorAll("[data-pset]").forEach(b => b.onclick = () => {
         readBlocks();
         const days = state.blocks[pick[0]].days || (state.blocks[pick[0]].days = {});
-        if (b.dataset.pset) days[pick[1]] = b.dataset.pset; else delete days[pick[1]];
-        // Jour suivant pour enchaîner la saisie de la semaine.
-        pick = pick[1] < 7 ? [pick[0], pick[1] + 1] : null;
+        // Repos : vide la journée ; une séance : l'ajoute ou la retire (plusieurs par jour possibles).
+        const cur = dayIds(days[pick[1]]);
+        const next = !b.dataset.pset ? [] : cur.includes(b.dataset.pset) ? cur.filter(x => x !== b.dataset.pset) : [...cur, b.dataset.pset];
+        if (next.length) days[pick[1]] = packDay(next); else delete days[pick[1]];
+        // Repos : jour suivant ; une séance : on reste sur le jour pour en
+        // ajouter une autre (« OK » passe au jour suivant).
+        if (!b.dataset.pset) pick = pick[1] < 7 ? [pick[0], pick[1] + 1] : null;
         draw();
       });
       m.querySelectorAll("[data-bdel]").forEach(b => b.onclick = () => { readBlocks(); pick = null; state.blocks.splice(+b.dataset.bdel, 1); draw(); });
-      m.querySelectorAll("[data-bcopy]").forEach(b => b.onclick = () => { readBlocks(); const i = +b.dataset.bcopy; state.blocks[i].days = { ...state.blocks[i - 1].days }; draw(); });
+      m.querySelectorAll("[data-bcopy]").forEach(b => b.onclick = () => { readBlocks(); const i = +b.dataset.bcopy; state.blocks[i].days = JSON.parse(JSON.stringify(state.blocks[i - 1].days || {})); draw(); });
+      m.querySelectorAll(".pl-bgoal").forEach(sel => sel.onchange = () => { readBlocks(); draw(); });
       m.querySelectorAll(".pl-bweeks").forEach(inp => inp.oninput = () => { readBlocks(); m.querySelector("#pl-total").textContent = t("Durée totale : {n} semaine(s) (≈ {months} mois)", { n: totalWeeks(state), months: Math.round(totalWeeks(state) / 4.345 * 10) / 10 }); });
     };
     draw();
     m.querySelector("#pl-add-block").onclick = () => {
       readBlocks();
       const prev = state.blocks[state.blocks.length - 1];
-      state.blocks.push({ name: t("Bloc {n}", { n: state.blocks.length + 1 }), weeks: 4, days: { ...(prev?.days || {}) } });
+      state.blocks.push({ name: t("Bloc {n}", { n: state.blocks.length + 1 }), weeks: 4, days: JSON.parse(JSON.stringify(prev?.days || {})) });
       draw();
     };
     m.querySelector("#pl-cancel").onclick = closeModal;
@@ -941,7 +1062,7 @@ function openPlanEditor(plan, routines, onSaved) {
       state.name = m.querySelector("#pl-name").value.trim().slice(0, 60);
       state.start_date = m.querySelector("#pl-start").value || state.start_date;
       if (!state.name) { toast(t("Donne un nom au plan")); return; }
-      if (!state.blocks.some(b => Object.keys(b.days).length)) { toast(t("Place au moins une routine dans la semaine")); return; }
+      if (!state.blocks.some(b => blockSessionCount(b))) { toast(t("Place au moins une routine dans la semaine")); return; }
       if (totalWeeks(state) > 104) { toast(t("104 semaines maximum")); return; }
       // Plan en cours modifié : prévenir si des séances en disparaissent
       // ou si la date de début change (le suivi est recalculé).
@@ -949,7 +1070,7 @@ function openPlanEditor(plan, routines, onSaved) {
         const { plans: before, active: act } = await getPlans();
         const old = before.find(p => p.id === state.id);
         if (old && state.id === act) {
-          const ids = (pl) => new Set((pl.blocks || []).flatMap(b => Object.values(b.days || {})).filter(Boolean));
+          const ids = (pl) => new Set((pl.blocks || []).flatMap(blockIds));
           const now = ids(state);
           const removed = [...ids(old)].filter(id => !now.has(id)).map(id => routines.find(r => r.id === id)?.name).filter(Boolean);
           const items = [

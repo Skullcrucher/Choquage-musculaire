@@ -6,7 +6,7 @@
 import * as db from "./db.js";
 import { toast, openModal, closeModal, esc } from "./utils.js";
 import { invalidate } from "./cache.js";
-import { getPlans, savePlans, dayStr, mondayOf, dowOf, MAX_PLANS, totalWeeks } from "./plans.js";
+import { getPlans, savePlans, dayStr, mondayOf, dowOf, MAX_PLANS, totalWeeks, dayIds, packDay, blockIds, blockSessionCount } from "./plans.js";
 import { t, locale } from "./i18n.js";
 
 const dowLabel = (dow, style = "short") => new Date(2024, 0, dow).toLocaleDateString(locale(), { weekday: style });
@@ -14,7 +14,7 @@ const dowLabel = (dow, style = "short") => new Date(2024, 0, dow).toLocaleDateSt
 // Plan + routines -> modèle partageable. Les charges visées (personnelles)
 // ne sont pas partagées.
 export function planTemplateFrom(plan, routines) {
-  const ids = [...new Set((plan.blocks || []).flatMap(b => Object.values(b.days || {})).filter(Boolean))];
+  const ids = [...new Set((plan.blocks || []).flatMap(blockIds))];
   const used = ids.map(id => routines.find(r => r.id === id)).filter(Boolean);
   return {
     name: plan.name, description: plan.description || "",
@@ -25,10 +25,11 @@ export function planTemplateFrom(plan, routines) {
     })),
     blocks: (plan.blocks || []).map(b => ({
       name: b.name || "", weeks: b.weeks,
-      days: Object.fromEntries(Object.entries(b.days || {}).filter(([, id]) => used.some(r => r.id === id)))
+      days: Object.fromEntries(Object.entries(b.days || {}).map(([d, v]) => [d, packDay(dayIds(v).filter(id => used.some(r => r.id === id)))]).filter(([, v]) => v))
     })),
     total_weeks: totalWeeks(plan),
-    days_per_week: Math.max(0, ...(plan.blocks || []).map(b => Object.keys(b.days || {}).length))
+    days_per_week: Math.max(0, ...(plan.blocks || []).map(b => Object.keys(b.days || {}).length)),
+    sessions_per_week: Math.max(0, ...(plan.blocks || []).map(blockSessionCount))
   };
 }
 
@@ -37,7 +38,7 @@ export function planScheduleHtml(tpl) {
   const name = (key) => tpl.routines.find(r => r.key === key)?.name || "";
   const first = tpl.blocks?.[0];
   return `
-    ${first ? `<div class="plan-sched">${[1, 2, 3, 4, 5, 6, 7].map(d => `<div class="${first.days?.[d] ? "on" : ""}"><b>${esc(dowLabel(d, "narrow"))}</b>${first.days?.[d] ? esc(name(first.days[d]).replace(/^.*·\s*/, "")) : "–"}</div>`).join("")}</div>` : ""}
+    ${first ? `<div class="plan-sched">${[1, 2, 3, 4, 5, 6, 7].map(d => `<div class="${dayIds(first.days?.[d]).length ? "on" : ""}"><b>${esc(dowLabel(d, "narrow"))}</b>${dayIds(first.days?.[d]).length ? dayIds(first.days[d]).map(k => esc(name(k).replace(/^.*·\s*/, ""))).join("<br>") : "–"}</div>`).join("")}</div>` : ""}
     <div class="muted" style="font-size:13px;">${(tpl.blocks || []).map(b => `${esc(b.name || "")} ${b.weeks} ${t("sem.")}`).join(" → ")}</div>`;
 }
 
@@ -145,7 +146,7 @@ export async function addPlanFromTemplate(tpl, { activate = false, start: startD
     source: { id: tpl.id, owner_name: tpl.owner_name || "", official: !!tpl.official },
     blocks: (tpl.blocks || []).map(b => ({
       name: b.name || "", weeks: b.weeks,
-      days: Object.fromEntries(Object.entries(b.days || {}).filter(([, k]) => ids[k]).map(([d, k]) => [d, ids[k]]))
+      days: Object.fromEntries(Object.entries(b.days || {}).map(([d, v]) => [d, packDay(dayIds(v).map(k => ids[k]).filter(Boolean))]).filter(([, v]) => v))
     }))
   };
   await savePlans([...plans, plan], activate || !active ? plan.id : active);

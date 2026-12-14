@@ -12,7 +12,8 @@ import { getPlans } from "./plans.js";
 import { t } from "./i18n.js";
 
 const weeksOf = (p) => (p.blocks || []).reduce((n, b) => n + (b.weeks || 0), 0);
-const daysOf = (p) => Math.max(0, ...(p.blocks || []).map(b => Object.keys(b.days || {}).length));
+// Séances par semaine (plusieurs le même jour possibles).
+const daysOf = (p) => Math.max(0, ...(p.blocks || []).map(b => Object.values(b.days || {}).reduce((n, v) => n + (Array.isArray(v) ? v.filter(Boolean).length : v ? 1 : 0), 0)));
 
 export async function renderDiscoverPlans(content) {
   const myUid = db.getCurrentUser()?.uid;
