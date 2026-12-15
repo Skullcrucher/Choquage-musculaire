@@ -197,9 +197,12 @@ async function renderStartScreen(container) {
   const draw = () => {
     if (startMode === "repmax") return drawRepMaxTab(body);
     if (startMode === "plan") {
-      body.innerHTML = (planView?.html || `<p class="muted">${t("Plan indisponible.")}</p>`) +
+      body.innerHTML = (planView?.html || (planView?.parallels?.length ? "" : `<p class="muted">${t("Plan indisponible.")}</p>`)) +
+        (planView?.parallels || []).map((v, k) => v.html ? `<div class="plan-par" data-par-box="${k}">${v.html}</div>` : "").join("") +
         `<button class="btn btn-secondary" id="manage-plans" style="margin-top:12px;">${icon("gear")}${t("Mes plans et programmes (Biblio)")}</button>`;
       if (planView?.card?.bind) planView.card.bind(body, refreshAll);
+      // Cartes des plans en parallèle (décaler d'une semaine…), chacune dans sa section.
+      (planView?.parallels || []).forEach((v, k) => { const box = body.querySelector(`[data-par-box="${k}"]`); if (box && v.card?.bind) v.card.bind(box, refreshAll); });
       // ‹ › : semaines précédentes / suivantes du plan.
       body.querySelectorAll("[data-plan-week]").forEach(b => b.onclick = async () => {
         const step = +b.dataset.planWeek;
@@ -211,13 +214,19 @@ async function renderStartScreen(container) {
       });
       const replaceBtn = body.querySelector("#plan-replace-ex");
       if (replaceBtn) replaceBtn.onclick = async () => (await import("./plans.js")).openReplaceExercise(planView.plan, refreshAll);
-      body.querySelectorAll("[data-plan-session]").forEach(el => {
-        const s = planView.sessions[+el.dataset.planSession];
+      // Séances du plan principal, puis des plans suivis en parallèle.
+      const bindSession = (el, view, s) => {
         el.onclick = (e) => {
           if (s.done && !confirm(t("{routine} est déjà faite cette semaine. La refaire ?", { routine: s.routine.name }))) return;
-          if (planView.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
-          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week, plan_goal: planView.goal || "", plan_adapt: planView.adapt || "", plan_shown_week: planView.shownWeek || planView.week });
+          if (view.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
+          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: view.plan.id, plan_week: view.week, plan_goal: view.goal || "", plan_adapt: view.adapt || "", plan_shown_week: view.shownWeek || view.week });
         };
+      };
+      body.querySelectorAll("[data-plan-session]").forEach(el => bindSession(el, planView, planView.sessions[+el.dataset.planSession]));
+      body.querySelectorAll("[data-par-session]").forEach(el => {
+        const [k, i] = el.dataset.parSession.split(":").map(Number);
+        const view = planView.parallels?.[k];
+        if (view?.sessions[i]) bindSession(el, view, view.sessions[i]);
       });
       body.querySelector("#manage-plans").onclick = async () => (await import("./library.js")).openBiblio("plans");
     } else {

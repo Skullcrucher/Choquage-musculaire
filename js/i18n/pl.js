@@ -1684,5 +1684,7 @@ export default {
   "temps": "czas",
   "{exercise} : distance, temps et vitesse": "{exercise}: dystans, czas i prędkość",
   "{exercise} : kg × reps": "{exercise}: kg × powt.",
-  "mm:ss": "mm:ss"
+  "mm:ss": "mm:ss",
+  "En parallèle": "Równolegle",
+  "Le suivre en parallèle (ex. un plan cardio en plus de ton plan muscu)": "Prowadź go równolegle (np. plan cardio obok planu siłowego)"
 };

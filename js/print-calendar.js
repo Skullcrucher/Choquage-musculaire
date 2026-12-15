@@ -161,7 +161,7 @@ async function loadPlan() {
     const m = await import("./plans.js");
     const state = await m.getPlans();
     if (!state.activeIds?.length) return null;
-    return { state, routines: await getRoutines(), planWeek: m.planWeek, planPosition: m.planPosition, planAt: m.planAt, blockGoal: m.blockGoal, BLOCK_GOALS: m.BLOCK_GOALS };
+    return { state, routines: await getRoutines(), planWeek: m.planWeek, planPosition: m.planPosition, planAt: m.planAt, plansAt: m.plansAt, blockGoal: m.blockGoal, BLOCK_GOALS: m.BLOCK_GOALS };
   } catch (e) { console.warn("[Skullcrusher] Calendrier : plan", e); return null; }
 }
 // Plan qui couvre la semaine du lundi donné.
@@ -174,11 +174,12 @@ function plannedOf(ctx, y, m, workouts) {
   for (let d = startOfWeek(new Date(y, m, 1)); d <= last; d.setDate(d.getDate() + 7)) {
     const end = new Date(d); end.setDate(d.getDate() + 6);
     if (dayKey(end) < todayK) continue;
-    const plan = planOfWeek(ctx, new Date(d));
-    if (!plan) continue;
-    ctx.planWeek(plan, new Date(d), ctx.routines, workouts).cells.forEach(c => {
+    // Plan principal et plans suivis en parallèle (ex. cardio).
+    const mid = new Date(d); mid.setDate(d.getDate() + 3);
+    const list = ctx.plansAt(ctx.state, mid);
+    (list.length ? list : ctx.plansAt(ctx.state, new Date(d))).forEach(plan => ctx.planWeek(plan, new Date(d), ctx.routines, workouts).cells.forEach(c => {
       if (c.routine && !c.done && dayKey(c.date) >= todayK && c.date.getMonth() === m) out.push([dayKey(c.date), c.routine.name]);
-    });
+    }));
   }
   return out;
 }

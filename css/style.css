@@ -1626,3 +1626,8 @@ html.desktop .mw-pls { display: grid; grid-template-columns: 1fr 1fr; }
 .cardio-tool.active { background: rgba(224,36,36,0.16); border-color: var(--amber); }
 .re-cardio { display: flex; gap: 4px; }
 .re-cardio input { min-width: 0; }
+
+/* Plans suivis en parallèle (écran Séance) */
+.plan-par { margin-top: 18px; padding-top: 12px; border-top: 2px dashed var(--border); }
+.plan-par-head { font-size: 13px; color: var(--text-dim); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.04em; }
+.plan-par-head b { color: var(--text); }

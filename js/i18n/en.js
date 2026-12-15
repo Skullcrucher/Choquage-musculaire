@@ -1675,5 +1675,7 @@ export default {
   "temps": "time",
   "{exercise} : distance, temps et vitesse": "{exercise}: distance, time and speed",
   "{exercise} : kg × reps": "{exercise}: kg × reps",
-  "mm:ss": "mm:ss"
+  "mm:ss": "mm:ss",
+  "En parallèle": "In parallel",
+  "Le suivre en parallèle (ex. un plan cardio en plus de ton plan muscu)": "Follow it in parallel (e.g. a cardio plan alongside your strength plan)"
 };

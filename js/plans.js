@@ -29,7 +29,7 @@ const DAY_MS = 86400000;
 // pour les anciennes versions de l'app).
 const readActiveIds = (d) => Array.isArray(d?.active_plan_ids) ? d.active_plan_ids : d?.active_plan_id ? [d.active_plan_id] : [];
 export function currentPlanId(plans, ids, date = new Date()) {
-  const list = (ids || []).map(id => plans.find(p => p.id === id)).filter(Boolean)
+  const list = (ids || []).map(id => plans.find(p => p.id === id)).filter(p => p && !p.parallel)
     .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
   if (!list.length) return null;
   const running = list.filter(p => planPosition(p, date).status === "running");
@@ -42,6 +42,18 @@ export function planAt(state, date) {
   const p = id && state.plans.find(x => x.id === id);
   return p && planPosition(p, date).status === "running" ? p : null;
 }
+// Plans suivis en parallèle du plan principal (ex. un plan cardio) qui se
+// déroulent à cette date.
+export function parallelPlansAt(state, date = new Date()) {
+  return (state.activeIds || []).map(id => state.plans.find(p => p.id === id))
+    .filter(p => p && p.parallel && planPosition(p, date).status === "running");
+}
+// Tous les plans programmés qui couvrent une date (principal + parallèles).
+export function plansAt(state, date) {
+  const main = planAt(state, date);
+  return [...(main ? [main] : []), ...parallelPlansAt(state, date)];
+}
+
 // Fin d'un plan (lundi qui suit sa dernière semaine).
 export function planEnd(plan) {
   const d = mondayOf(parseDay(plan.start_date)); d.setDate(d.getDate() + 7 * totalWeeks(plan));
@@ -273,14 +285,14 @@ async function declineShift(planId, week) {
 // « Ensuite : B à partir du 12 janv. » sous le plan en cours.
 function nextPlanHtml(plans, activeIds, cur) {
   const next = (activeIds || []).map(id => plans.find(p => p.id === id))
-    .filter(p => p && p.id !== cur.id && String(p.start_date) > String(cur.start_date) && planPosition(p).status === "upcoming")
+    .filter(p => p && !p.parallel && p.id !== cur.id && String(p.start_date) > String(cur.start_date) && planPosition(p).status === "upcoming")
     .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))[0];
   return next ? `<p class="muted plan-next">📅 ${t("Ensuite : « {plan} » à partir du {date}", { plan: esc(next.name), date: parseDay(next.start_date).toLocaleDateString(locale(), { day: "numeric", month: "long" }) })}</p>` : "";
 }
 
-export async function todayPlanCard({ compact = false } = {}) {
+export async function todayPlanCard({ compact = false, planId = null } = {}) {
   const { plans, active, activeIds } = await getPlans();
-  const plan = plans.find(p => p.id === active);
+  const plan = plans.find(p => p.id === (planId || active));
   if (!plan) return null;
   const [routines, workouts] = await Promise.all([getRoutines(), getWorkouts()]);
   const pos = planPosition(plan);
@@ -315,7 +327,7 @@ export async function todayPlanCard({ compact = false } = {}) {
         : `<p class="muted" style="margin:8px 0 0;">😴 ${t("Repos aujourd'hui.")}</p>`}`;
   }
   return {
-    html: `<div class="card plan-card"><div class="card-title">📅 ${esc(plan.name)}</div>${body}${nextPlanHtml(plans, activeIds, plan)}</div>`,
+    html: `<div class="card plan-card"><div class="card-title">📅 ${esc(plan.name)}</div>${body}${plan.parallel ? "" : nextPlanHtml(plans, activeIds, plan)}</div>`,
     routine, plan, week: pos.week,
     // Boutons « décaler » de la carte ; refresh() redessine l'écran.
     bind(container, refresh) {
@@ -471,16 +483,28 @@ export function weekSessions(plan, date, routines, workouts) {
 // Les séances pas encore faites d'abord (aujourd'hui en tête), celles
 // déjà faites à la fin, en vert.
 export async function planSessionsHtml(weekOffset = 0) {
-  const { plans, active } = await getPlans();
+  const state = await getPlans();
+  const { plans, active } = state;
   const plan = plans.find(p => p.id === active);
+  // Plans suivis en parallèle (ex. cardio), affichés sous le plan principal.
+  const parallels = await Promise.all(parallelPlansAt(state).filter(p => p.id !== active)
+    .map((p, k) => planView(p, weekOffset, { parallel: k })));
   if (!plan) {
-    return { html: plans.length
+    return { html: parallels.length ? "" : plans.length
       ? `<div class="empty-state"><span class="num">📅</span>${t("Aucun plan actif.")}<br><span class="muted">${t("Active un plan dans Biblio → Mes plans.")}</span></div>`
-      : `<div class="empty-state"><span class="num">📅</span>${t("Pas encore de plan.")}<br><span class="muted">${t("Crée ou importe un plan dans Biblio → Mes plans.")}</span></div>`, sessions: [] };
+      : `<div class="empty-state"><span class="num">📅</span>${t("Pas encore de plan.")}<br><span class="muted">${t("Crée ou importe un plan dans Biblio → Mes plans.")}</span></div>`, sessions: [], parallels };
   }
-  const [routines, workouts, card] = await Promise.all([getRoutines(), getWorkouts(), todayPlanCard({ compact: true })]);
+  return { ...(await planView(plan, weekOffset)), parallels };
+}
+
+// Vue d'un plan pour l'écran Séance : carte, semaine (‹ › pour le plan
+// principal), séances. parallel : index d'un plan suivi en parallèle.
+async function planView(plan, weekOffset = 0, { parallel = null } = {}) {
+  const par = parallel !== null;
+  const sessAttr = par ? `data-par-session="${parallel}:` : `data-plan-session="`;
+  const [routines, workouts, card] = await Promise.all([getRoutines(), getWorkouts(), todayPlanCard({ compact: true, planId: plan.id })]);
   const pos = planPosition(plan);
-  if (pos.status !== "running") return { html: card?.html || "", sessions: [], card };
+  if (pos.status !== "running") return { html: par ? "" : card?.html || "", sessions: [], card, plan };
   // Semaine affichée : celle d'aujourd'hui, ou une autre (‹ ›) dans les
   // limites du plan.
   const total = pos.total;
@@ -506,20 +530,20 @@ export async function planSessionsHtml(weekOffset = 0) {
       <div class="muted" style="font-size:13px; margin-bottom:6px;">${esc(tpos.block?.name || t("Bloc {n}", { n: (tpos.blockIndex ?? 0) + 1 }))} · ${range}</div>
       ${tpos.block && blockGoal(tpos.block) ? `<div class="plan-goal">${t("Objectif de la semaine :")} ${blockGoalHtml(tpos.block, { hint: true })}</div>` : ""}
       ${weekStripHtml(stripCells(plan, target, routines, workouts))}</div>` : "";
-  const html = `
+  const html = `${par ? `<div class="plan-par-head">⇉ ${t("En parallèle")} · <b>${esc(plan.name)}</b></div>` : `
     <div class="plan-week-nav">
       <button class="btn btn-sm btn-secondary" data-plan-week="-1" ${shown <= 1 ? "disabled" : ""} aria-label="${t("Semaine précédente")}">‹</button>
       <span class="plan-week-label">${weekLabel}${offset ? ` <small class="muted">${isPast ? t("passée") : t("à venir")}</small>` : ` <small class="muted">${t("en cours")}</small>`}</span>
       <button class="btn btn-sm btn-secondary" data-plan-week="1" ${shown >= total ? "disabled" : ""} aria-label="${t("Semaine suivante")}">›</button>
     </div>
-    ${offset ? `<button class="btn btn-sm btn-secondary plan-week-today" data-plan-week="0">↩ ${t("Revenir à cette semaine")}</button>` : ""}
+    ${offset ? `<button class="btn btn-sm btn-secondary plan-week-today" data-plan-week="0">↩ ${t("Revenir à cette semaine")}</button>` : ""}`}
     ${offset ? otherWeekCard : (card?.html || "")}
     <div class="plan-sessions-head">
       <span>${isFuture ? t("Séances prévues") : t("Séances de la semaine")}</span>
       <span class="muted">${isFuture ? tn(slots.length, "{n} séance", "{n} séances") : t("{done}/{total} faite(s)", { done: done.length, total: slots.length })}</span>
     </div>
     ${ordered.length ? ordered.map((s, i) => `
-      <div class="card plan-session ${s.done ? "done" : ""} ${s.today && !s.done ? "today" : ""} ${isFuture ? "future" : ""} ${isPast && !s.done ? "missed" : ""}" data-plan-session="${i}" role="button" tabindex="0">
+      <div class="card plan-session ${s.done ? "done" : ""} ${s.today && !s.done ? "today" : ""} ${isFuture ? "future" : ""} ${isPast && !s.done ? "missed" : ""}" ${sessAttr}${i}" role="button" tabindex="0">
         <div class="plan-session-mark">${s.done ? "✓" : s.today ? "▶" : s.overdue ? (isPast ? "✗" : "↺") : esc(dowLabel(s.dow, "short"))}</div>
         <div style="flex:1; min-width:0;">
           <div class="card-title" style="margin:0;">${esc(s.routine.name)}</div>
@@ -529,7 +553,7 @@ export async function planSessionsHtml(weekOffset = 0) {
             : t("Prévue {day}", { day: dowLabel(s.dow, "long") })} · ${(s.routine.exercises || []).length} ${t("exercice(s)")}</div>
         </div>
       </div>`).join("") : `<p class="muted">😴 ${t("Pas de séance prévue cette semaine.")}</p>`}
-    <button class="btn btn-secondary btn-sm" id="plan-replace-ex" style="margin-top:6px;">🔁 ${t("Remplacer un exercice dans tout le plan")}</button>
+    ${par ? "" : `<button class="btn btn-secondary btn-sm" id="plan-replace-ex" style="margin-top:6px;">🔁 ${t("Remplacer un exercice dans tout le plan")}</button>`}
   `;
   return { html, sessions: ordered, plan, week: pos.week, shownWeek: shown, goal: weekGoal(plan, shown), adapt: weekAdapt(plan, shown), card: offset ? null : card, weekOffset: offset, otherWeek: offset !== 0 };
 }
@@ -754,6 +778,7 @@ export async function renderPlans(content) {
           <span class="fold-badges">
             ${p.shared_id ? `<span class="routine-badge">${p.shared_visibility === "friends" ? "👥" : "🌍"}</span>` : ""}
             ${p.id === active ? `<span class="routine-badge">✅ ${pos.status === "upcoming" ? t("Prochain") : t("En cours")}</span>`
+              : scheduled.has(p.id) && p.parallel ? `<span class="routine-badge">⇉ ${pos.status === "done" ? t("Terminé") : t("En parallèle")}</span>`
               : scheduled.has(p.id) ? `<span class="routine-badge">📅 ${pos.status === "done" ? t("Terminé") : t("Programmé")}</span>` : ""}
           </span>
           <span class="fold-chev">›</span>
@@ -853,7 +878,9 @@ async function activatePlan(plan, plans, activeIds, onDone) {
   const fmt = (d) => d.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
   const start = mondayOf(parseDay(plan.start_date)), end = planEnd(plan);
   const overlaps = activeIds.map(id => plans.find(p => p.id === id))
-    .filter(p => p && p.id !== plan.id && mondayOf(parseDay(p.start_date)) < end && start < planEnd(p));
+    .filter(p => p && !p.parallel && p.id !== plan.id && mondayOf(parseDay(p.start_date)) < end && start < planEnd(p));
+  // Plan principal (à la suite) ou suivi en parallèle.
+  const asMain = (list) => list.map(p => p.id === plan.id ? { ...p, parallel: false } : p);
   const save = async (list) => {
     await savePlans(list, null, [...activeIds, plan.id]);
     const p = list.find(x => x.id === plan.id);
@@ -862,7 +889,7 @@ async function activatePlan(plan, plans, activeIds, onDone) {
       : t("Plan activé : il s'affiche dans l'onglet Séance"));
     onDone?.();
   };
-  if (!overlaps.length) return save(plans);
+  if (!overlaps.length) return save(asMain(plans));
   // Commencer après le dernier plan qui chevauche.
   const after = new Date(Math.max(...overlaps.map(p => +planEnd(p))));
   openModal(`
@@ -870,14 +897,16 @@ async function activatePlan(plan, plans, activeIds, onDone) {
     <p class="muted" style="margin-top:0;">${t("Ses dates chevauchent un plan déjà programmé :")}</p>
     <ul class="muted" style="font-size:13px; padding-left:18px;">${overlaps.map(p => `<li><b>${esc(p.name)}</b> — ${t("du {from} au {to}", { from: fmt(mondayOf(parseDay(p.start_date))), to: fmt(new Date(+planEnd(p) - 86400000)) })}</li>`).join("")}</ul>
     <button class="btn btn-primary" id="ap-after">${t("Le commencer après, le {date}", { date: fmt(after) })}</button>
+    <button class="btn btn-primary" id="ap-par" style="margin-top:8px;">⇉ ${t("Le suivre en parallèle (ex. un plan cardio en plus de ton plan muscu)")}</button>
     <button class="btn btn-secondary" id="ap-now" style="margin-top:8px;">${t("Garder ses dates (il prend le relais pendant le chevauchement)")}</button>
     <button class="btn btn-secondary" id="ap-cancel" style="margin-top:8px;">${t("Annuler")}</button>
   `, (m) => {
     m.querySelector("#ap-cancel").onclick = closeModal;
-    m.querySelector("#ap-now").onclick = async () => { closeModal(); await save(plans); };
+    m.querySelector("#ap-now").onclick = async () => { closeModal(); await save(asMain(plans)); };
+    m.querySelector("#ap-par").onclick = async () => { closeModal(); await save(plans.map(p => p.id === plan.id ? { ...p, parallel: true } : p)); };
     m.querySelector("#ap-after").onclick = async () => {
       closeModal();
-      await save(plans.map(p => p.id === plan.id ? { ...p, start_date: dayStr(after), shift_declined_week: null } : p));
+      await save(asMain(plans).map(p => p.id === plan.id ? { ...p, start_date: dayStr(after), shift_declined_week: null } : p));
     };
   });
 }

@@ -25,13 +25,13 @@ async function loadPlanCtx() {
   try {
     const plansMod = await import("./plans.js");
     const state = await plansMod.getPlans();
-    planCtx = state.activeIds?.length ? { state, routines: await getRoutines(), planWeek: plansMod.planWeek, planAt: plansMod.planAt, dayStr: plansMod.dayStr } : null;
+    planCtx = state.activeIds?.length ? { state, routines: await getRoutines(), planWeek: plansMod.planWeek, planAt: plansMod.planAt, plansAt: plansMod.plansAt, dayStr: plansMod.dayStr } : null;
   } catch (e) { console.warn("[Skullcrusher] Plan (calendrier)", e); planCtx = null; }
 }
 function plannedDays(year, month) {
   const out = new Map();
   if (!planCtx) return out;
-  const { state, routines, planWeek, planAt, dayStr } = planCtx;
+  const { state, routines, planWeek, plansAt, dayStr } = planCtx;
   const todayKey = dayStr(new Date());
   const last = new Date(year, month + 1, 0);
   for (let d = startOfWeek(new Date(year, month, 1)); d <= last; d.setDate(d.getDate() + 7)) {
@@ -39,11 +39,10 @@ function plannedDays(year, month) {
     if (dayStr(lastDayOfWeek) < todayKey) continue; // semaine passée
     // Plan programmé qui couvre cette semaine (plusieurs plans à la suite).
     const mid = new Date(d); mid.setDate(d.getDate() + 3);
-    const plan = planAt(state, mid) || planAt(state, new Date(d));
-    if (!plan) continue;
-    planWeek(plan, new Date(d), routines, workoutsCache).cells.forEach(c => {
+    const list = plansAt(state, mid);
+    (list.length ? list : plansAt(state, new Date(d))).forEach(plan => planWeek(plan, new Date(d), routines, workoutsCache).cells.forEach(c => {
       if (c.routine && !c.done && dayStr(c.date) >= todayKey && c.date.getMonth() === month) out.set(c.date.getDate(), out.has(c.date.getDate()) ? `${out.get(c.date.getDate())} + ${c.routine.name}` : c.routine.name);
-    });
+    }));
   }
   return out;
 }

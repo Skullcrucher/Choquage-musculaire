@@ -1674,5 +1674,7 @@ export default {
   "temps": "letan",
   "{exercise} : distance, temps et vitesse": "{exercise} : distans, letan ek vites",
   "{exercise} : kg × reps": "{exercise} : kg × rep",
-  "mm:ss": "mm:ss"
+  "mm:ss": "mm:ss",
+  "En parallèle": "An paralel",
+  "Le suivre en parallèle (ex. un plan cardio en plus de ton plan muscu)": "Swiv li an paralel (egz. enn plan kardio an plis to plan mouskilasion)"
 };
