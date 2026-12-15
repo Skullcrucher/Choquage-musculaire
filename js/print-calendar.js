@@ -38,6 +38,8 @@ export async function openPrintCalendar(month = new Date()) {
     getWorkouts().catch(() => []), db.listFriendships().catch(() => []),
     db.getProfile(me?.uid).catch(() => null), loadPlan()
   ]);
+  // Celui qui imprime : son pseudo (jamais « moi »).
+  const myName = myProfile?.display_name || me?.displayName || t("Mon calendrier");
   const friendUids = friendships.filter(f => f.status === "accepted").map(f => f.other_uid);
   const profiles = friendUids.length ? await db.getProfiles(friendUids).catch(() => ({})) : {};
   const friends = friendUids.map(uid => ({ uid, name: profiles[uid]?.display_name || t("Un ami") }))
@@ -80,7 +82,9 @@ export async function openPrintCalendar(month = new Date()) {
     const todayK = dayKey(now);
     const weekLabel = (monday) => {
       if (!planCtx) return "";
-      const pos = planCtx.planPosition(planCtx.plan, monday);
+      const plan = planOfWeek(planCtx, monday);
+      if (!plan) return "";
+      const pos = planCtx.planPosition(plan, monday);
       if (pos.status !== "running") return "";
       const g = planCtx.BLOCK_GOALS[planCtx.blockGoal(pos.block)];
       return `<div class="pc-week"><b>${t("Sem. {n}", { n: pos.week })}</b>${g ? `<span>${g.icon} ${esc(t(g.label))}</span>` : ""}${pos.block?.name && (!g || pos.block.name.trim().toLowerCase() !== t(g.label).toLowerCase()) ? `<small>${esc(pos.block.name)}</small>` : ""}</div>`;
@@ -112,9 +116,9 @@ export async function openPrintCalendar(month = new Date()) {
       </div>
       <div class="pc-sheet">
         <header class="pc-head">
-          <div><div class="pc-title">${esc(title)}</div><div class="pc-subtitle">SKULLCRUSHER · ${esc(myProfile?.display_name || t("Mon calendrier"))}</div></div>
+          <div><div class="pc-title">${esc(title)}</div><div class="pc-subtitle">SKULLCRUSHER · ${esc(myName)}</div></div>
           <div class="pc-legend">
-            ${state.mine || state.planned ? `<span><i style="background:${ME_COLOR}"></i>${t("Moi")}${counts.me ? ` (${counts.me})` : ""}</span>` : ""}
+            ${state.mine || state.planned ? `<span><i style="background:${ME_COLOR}"></i>${esc(myName)}${counts.me ? ` (${counts.me})` : ""}</span>` : ""}
             ${state.planned && planCtx ? `<span><i class="pc-dash" style="border-color:${ME_COLOR}"></i>${t("Prévue")}</span>` : ""}
             ${picked.map(f => `<span><i style="background:${f.color}"></i>${esc(f.name)}${counts[f.uid] ? ` (${counts[f.uid]})` : ""}</span>`).join("")}
           </div>
@@ -151,15 +155,17 @@ export async function openPrintCalendar(month = new Date()) {
   await draw();
 }
 
-// Plan actif (séances prévues et objectif de chaque semaine).
+// Plans programmés (séances prévues et objectif de chaque semaine).
 async function loadPlan() {
   try {
     const m = await import("./plans.js");
-    const { plans, active } = await m.getPlans();
-    const plan = plans.find(p => p.id === active);
-    return plan ? { plan, routines: await getRoutines(), planWeek: m.planWeek, planPosition: m.planPosition, blockGoal: m.blockGoal, BLOCK_GOALS: m.BLOCK_GOALS } : null;
+    const state = await m.getPlans();
+    if (!state.activeIds?.length) return null;
+    return { state, routines: await getRoutines(), planWeek: m.planWeek, planPosition: m.planPosition, planAt: m.planAt, blockGoal: m.blockGoal, BLOCK_GOALS: m.BLOCK_GOALS };
   } catch (e) { console.warn("[Skullcrusher] Calendrier : plan", e); return null; }
 }
+// Plan qui couvre la semaine du lundi donné.
+const planOfWeek = (ctx, monday) => { const mid = new Date(monday); mid.setDate(monday.getDate() + 3); return ctx.planAt(ctx.state, mid) || ctx.planAt(ctx.state, monday); };
 // Séances prévues (à partir d'aujourd'hui) du mois : [["AAAA-MM-JJ", routine]].
 function plannedOf(ctx, y, m, workouts) {
   const out = [];
@@ -168,7 +174,9 @@ function plannedOf(ctx, y, m, workouts) {
   for (let d = startOfWeek(new Date(y, m, 1)); d <= last; d.setDate(d.getDate() + 7)) {
     const end = new Date(d); end.setDate(d.getDate() + 6);
     if (dayKey(end) < todayK) continue;
-    ctx.planWeek(ctx.plan, new Date(d), ctx.routines, workouts).cells.forEach(c => {
+    const plan = planOfWeek(ctx, new Date(d));
+    if (!plan) continue;
+    ctx.planWeek(plan, new Date(d), ctx.routines, workouts).cells.forEach(c => {
       if (c.routine && !c.done && dayKey(c.date) >= todayK && c.date.getMonth() === m) out.push([dayKey(c.date), c.routine.name]);
     });
   }

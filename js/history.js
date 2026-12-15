@@ -20,24 +20,27 @@ const dowInitials = () => weekDows().map(dow => new Date(2024, 0, dow).toLocaleD
 
 // Séances à venir du plan actif (jour "AAAA-MM-JJ" → nom de la routine),
 // affichées d'une autre couleur dans le calendrier.
-let planCtx = null; // { plan, routines, planWeek, dayStr }
+let planCtx = null; // { state, routines, planWeek, planAt, dayStr } — plans programmés
 async function loadPlanCtx() {
   try {
     const plansMod = await import("./plans.js");
-    const { plans, active } = await plansMod.getPlans();
-    const plan = plans.find(p => p.id === active);
-    planCtx = plan ? { plan, routines: await getRoutines(), planWeek: plansMod.planWeek, dayStr: plansMod.dayStr } : null;
+    const state = await plansMod.getPlans();
+    planCtx = state.activeIds?.length ? { state, routines: await getRoutines(), planWeek: plansMod.planWeek, planAt: plansMod.planAt, dayStr: plansMod.dayStr } : null;
   } catch (e) { console.warn("[Skullcrusher] Plan (calendrier)", e); planCtx = null; }
 }
 function plannedDays(year, month) {
   const out = new Map();
   if (!planCtx) return out;
-  const { plan, routines, planWeek, dayStr } = planCtx;
+  const { state, routines, planWeek, planAt, dayStr } = planCtx;
   const todayKey = dayStr(new Date());
   const last = new Date(year, month + 1, 0);
   for (let d = startOfWeek(new Date(year, month, 1)); d <= last; d.setDate(d.getDate() + 7)) {
     const lastDayOfWeek = new Date(d); lastDayOfWeek.setDate(d.getDate() + 6);
     if (dayStr(lastDayOfWeek) < todayKey) continue; // semaine passée
+    // Plan programmé qui couvre cette semaine (plusieurs plans à la suite).
+    const mid = new Date(d); mid.setDate(d.getDate() + 3);
+    const plan = planAt(state, mid) || planAt(state, new Date(d));
+    if (!plan) continue;
     planWeek(plan, new Date(d), routines, workoutsCache).cells.forEach(c => {
       if (c.routine && !c.done && dayStr(c.date) >= todayKey && c.date.getMonth() === month) out.set(c.date.getDate(), out.has(c.date.getDate()) ? `${out.get(c.date.getDate())} + ${c.routine.name}` : c.routine.name);
     });

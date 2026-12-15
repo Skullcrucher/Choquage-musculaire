@@ -1650,5 +1650,16 @@ export default {
   "Séances adaptées : {rule}": "Adapted sessions: {rule}",
   "Adapter les séances à cet objectif": "Adapt the sessions to this goal",
   "les mêmes routines servent à tous les blocs, inutile de les dupliquer.": "the same routines are used in every block, no need to duplicate them.",
-  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Pick the goal to adapt sets, reps and loads automatically."
+  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Pick the goal to adapt sets, reps and loads automatically.",
+  "Activer ce plan (à sa date de début, sans désactiver le plan en cours)": "Activate this plan (from its start date, without deactivating the current plan)",
+  "Ensuite : « {plan} » à partir du {date}": "Next: “{plan}” from {date}",
+  "Prochain": "Next",
+  "En cours": "Current",
+  "Programmé": "Scheduled",
+  "« {plan} » programmé : il commencera le {date}": "“{plan}” scheduled: it will start on {date}",
+  "Programmer « {plan} »": "Schedule “{plan}”",
+  "Ses dates chevauchent un plan déjà programmé :": "Its dates overlap a plan that is already scheduled:",
+  "du {from} au {to}": "from {from} to {to}",
+  "Le commencer après, le {date}": "Start it afterwards, on {date}",
+  "Garder ses dates (il prend le relais pendant le chevauchement)": "Keep its dates (it takes over during the overlap)"
 };

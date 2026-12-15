@@ -1649,5 +1649,16 @@ export default {
   "Séances adaptées : {rule}": "Seans adapte : {rule}",
   "Adapter les séances à cet objectif": "Adapte bann seans ar sa lobzektif-la",
   "les mêmes routines servent à tous les blocs, inutile de les dupliquer.": "mem bann rutinn servi dan tou blok, pa bizin diplik zot.",
-  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Swazir lobzektif pou adapte otomatikman seri, rep ek sarz."
+  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Swazir lobzektif pou adapte otomatikman seri, rep ek sarz.",
+  "Activer ce plan (à sa date de début, sans désactiver le plan en cours)": "Aktiv sa plan-la (depi so dat koumansman, san dezaktiv plan an kour)",
+  "Ensuite : « {plan} » à partir du {date}": "Apre : « {plan} » depi {date}",
+  "Prochain": "Prosin",
+  "En cours": "An kour",
+  "Programmé": "Programe",
+  "« {plan} » programmé : il commencera le {date}": "« {plan} » programe : li pou koumanse {date}",
+  "Programmer « {plan} »": "Programe « {plan} »",
+  "Ses dates chevauchent un plan déjà programmé :": "So bann dat sevose enn plan ki deza programe :",
+  "du {from} au {to}": "depi {from} ziska {to}",
+  "Le commencer après, le {date}": "Koumans li apre, {date}",
+  "Garder ses dates (il prend le relais pendant le chevauchement)": "Gard so bann dat (li pran larel pandan sevosman)"
 };

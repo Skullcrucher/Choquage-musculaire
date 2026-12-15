@@ -1659,5 +1659,16 @@ export default {
   "Séances adaptées : {rule}": "Dostosowane treningi: {rule}",
   "Adapter les séances à cet objectif": "Dostosuj treningi do tego celu",
   "les mêmes routines servent à tous les blocs, inutile de les dupliquer.": "te same rutyny służą we wszystkich blokach, nie trzeba ich kopiować.",
-  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Wybierz cel, aby automatycznie dostosować serie, powtórzenia i ciężary."
+  "Choisis l'objectif pour adapter automatiquement séries, reps et charges.": "Wybierz cel, aby automatycznie dostosować serie, powtórzenia i ciężary.",
+  "Activer ce plan (à sa date de début, sans désactiver le plan en cours)": "Aktywuj ten plan (od jego daty rozpoczęcia, bez wyłączania bieżącego planu)",
+  "Ensuite : « {plan} » à partir du {date}": "Następnie: „{plan}” od {date}",
+  "Prochain": "Następny",
+  "En cours": "W toku",
+  "Programmé": "Zaplanowany",
+  "« {plan} » programmé : il commencera le {date}": "„{plan}” zaplanowany: zacznie się {date}",
+  "Programmer « {plan} »": "Zaplanuj „{plan}”",
+  "Ses dates chevauchent un plan déjà programmé :": "Jego daty nakładają się na już zaplanowany plan:",
+  "du {from} au {to}": "od {from} do {to}",
+  "Le commencer après, le {date}": "Zacznij go później, {date}",
+  "Garder ses dates (il prend le relais pendant le chevauchement)": "Zachowaj daty (przejmuje w czasie nakładania)"
 };

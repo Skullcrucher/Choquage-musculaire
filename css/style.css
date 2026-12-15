@@ -1616,3 +1616,7 @@ html.desktop .mw-pls { display: grid; grid-template-columns: 1fr 1fr; }
 .pl-adapt { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 0; font-size: 13px; cursor: pointer; }
 .pl-adapt input { width: auto; margin-top: 3px; }
 .pl-adapt small { display: block; font-size: 12px; margin-top: 2px; }
+
+/* Plans programmés à la suite */
+.plan-scheduled { border-left: 3px solid var(--blue); }
+.plan-next { font-size: 13px; margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--border); }

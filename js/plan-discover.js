@@ -114,7 +114,7 @@ function openPlanDetail(p, ctx, redraw) {
         </div>`).join("")}`).join("")}
     ${mine ? "" : `${startFieldHtml()}
       <label class="list-row" style="cursor:pointer; margin-top:12px;">
-        <span>${t("Activer ce plan (remplace le plan en cours, qui reste dans tes plans)")}</span>
+        <span>${t("Activer ce plan (à sa date de début, sans désactiver le plan en cours)")}</span>
         <input type="checkbox" id="pd-activate" style="width:auto;">
       </label>`}
     <div class="btn-row" style="margin-top:12px;">
