@@ -1661,5 +1661,19 @@ export default {
   "Ses dates chevauchent un plan déjà programmé :": "Its dates overlap a plan that is already scheduled:",
   "du {from} au {to}": "from {from} to {to}",
   "Le commencer après, le {date}": "Start it afterwards, on {date}",
-  "Garder ses dates (il prend le relais pendant le chevauchement)": "Keep its dates (it takes over during the overlap)"
+  "Garder ses dates (il prend le relais pendant le chevauchement)": "Keep its dates (it takes over during the overlap)",
+  "km au total": "km in total",
+  "temps total": "total time",
+  "sorties": "outings",
+  "Plus longue : {v}": "Longest: {v}",
+  "Plus rapide : {v}": "Fastest: {v}",
+  "Dernières sorties": "Latest outings",
+  "Distance (km)": "Distance (km)",
+  "Vitesse (km/h)": "Speed (km/h)",
+  "Cardio : objectif en distance, durée ou vitesse (une ou plusieurs valeurs, toutes facultatives).": "Cardio: target distance, duration or speed (one or more values, all optional).",
+  "Cardio : distance, temps et vitesse au lieu de kg × reps": "Cardio: distance, time and speed instead of kg × reps",
+  "temps": "time",
+  "{exercise} : distance, temps et vitesse": "{exercise}: distance, time and speed",
+  "{exercise} : kg × reps": "{exercise}: kg × reps",
+  "mm:ss": "mm:ss"
 };

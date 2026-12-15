@@ -1670,5 +1670,19 @@ export default {
   "Ses dates chevauchent un plan déjà programmé :": "Jego daty nakładają się na już zaplanowany plan:",
   "du {from} au {to}": "od {from} do {to}",
   "Le commencer après, le {date}": "Zacznij go później, {date}",
-  "Garder ses dates (il prend le relais pendant le chevauchement)": "Zachowaj daty (przejmuje w czasie nakładania)"
+  "Garder ses dates (il prend le relais pendant le chevauchement)": "Zachowaj daty (przejmuje w czasie nakładania)",
+  "km au total": "km łącznie",
+  "temps total": "łączny czas",
+  "sorties": "wyjścia",
+  "Plus longue : {v}": "Najdłuższe: {v}",
+  "Plus rapide : {v}": "Najszybsze: {v}",
+  "Dernières sorties": "Ostatnie wyjścia",
+  "Distance (km)": "Dystans (km)",
+  "Vitesse (km/h)": "Prędkość (km/h)",
+  "Cardio : objectif en distance, durée ou vitesse (une ou plusieurs valeurs, toutes facultatives).": "Cardio: cel w dystansie, czasie lub prędkości (jedna lub więcej wartości, wszystkie opcjonalne).",
+  "Cardio : distance, temps et vitesse au lieu de kg × reps": "Cardio: dystans, czas i prędkość zamiast kg × powt.",
+  "temps": "czas",
+  "{exercise} : distance, temps et vitesse": "{exercise}: dystans, czas i prędkość",
+  "{exercise} : kg × reps": "{exercise}: kg × powt.",
+  "mm:ss": "mm:ss"
 };

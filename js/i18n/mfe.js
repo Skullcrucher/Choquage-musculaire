@@ -1660,5 +1660,19 @@ export default {
   "Ses dates chevauchent un plan déjà programmé :": "So bann dat sevose enn plan ki deza programe :",
   "du {from} au {to}": "depi {from} ziska {to}",
   "Le commencer après, le {date}": "Koumans li apre, {date}",
-  "Garder ses dates (il prend le relais pendant le chevauchement)": "Gard so bann dat (li pran larel pandan sevosman)"
+  "Garder ses dates (il prend le relais pendant le chevauchement)": "Gard so bann dat (li pran larel pandan sevosman)",
+  "km au total": "km an tou",
+  "temps total": "letan total",
+  "sorties": "sorti",
+  "Plus longue : {v}": "Pli long : {v}",
+  "Plus rapide : {v}": "Pli vit : {v}",
+  "Dernières sorties": "Dernie sorti",
+  "Distance (km)": "Distans (km)",
+  "Vitesse (km/h)": "Vites (km/h)",
+  "Cardio : objectif en distance, durée ou vitesse (une ou plusieurs valeurs, toutes facultatives).": "Kardio : lobzektif an distans, dire ouswa vites (enn ouswa plizier valer, tou opsionel).",
+  "Cardio : distance, temps et vitesse au lieu de kg × reps": "Kardio : distans, letan ek vites olie kg × rep",
+  "temps": "letan",
+  "{exercise} : distance, temps et vitesse": "{exercise} : distans, letan ek vites",
+  "{exercise} : kg × reps": "{exercise} : kg × rep",
+  "mm:ss": "mm:ss"
 };

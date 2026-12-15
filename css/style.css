@@ -1620,3 +1620,9 @@ html.desktop .mw-pls { display: grid; grid-template-columns: 1fr 1fr; }
 /* Plans programmés à la suite */
 .plan-scheduled { border-left: 3px solid var(--blue); }
 .plan-next { font-size: 13px; margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--border); }
+
+/* Cardio : distance / temps / vitesse */
+.set-row.cardio input.auto { color: var(--text-dim); font-style: italic; }
+.cardio-tool.active { background: rgba(224,36,36,0.16); border-color: var(--amber); }
+.re-cardio { display: flex; gap: 4px; }
+.re-cardio input { min-width: 0; }

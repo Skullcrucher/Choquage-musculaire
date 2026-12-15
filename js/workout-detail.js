@@ -9,6 +9,7 @@ import { songBlockHtml, songHtml, bindSongLinks, spotifyEmbed, parseMusicLink, n
 import { t } from "./i18n.js";
 import { getBody, workoutCalories, EFFORTS } from "./calories.js";
 import { guessMuscleGroup } from "./muscles.js";
+import { hasCardioData, cardioLine, pace } from "./cardio.js";
 
 // Type de série affiché (la valeur stockée reste "warmup", "dropset"...).
 // i18n-keys: "échauffement", "dégressive", "échec"
@@ -135,7 +136,9 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
           ${exSets.sort((a, b) => a.set_index - b.set_index).map((s, i) => `
             <div class="muted" style="display:flex; justify-content:space-between; padding:3px 0;">
               <span>${t("Série {n}", { n: i + 1 })} ${s.set_type !== "normal" ? "· " + esc(setTypeLabel(s.set_type)) : ""}${s.rpe ? ` · RPE ${esc(String(s.rpe).replace(".", ","))}` : ""}</span>
-              <span>${esc(s.weight_kg ?? "—")} kg × ${esc(s.reps ?? "—")}${s.unilateral ? ` ${t("/côté")}` : ""}${s.weight_kg && s.reps ? ` (1RM ${estimate1RM(s.weight_kg, s.reps)} kg)` : ""}</span>
+              <span>${hasCardioData(s) && s.weight_kg == null && s.reps == null
+                ? `🏃 ${esc(cardioLine(s))}${pace(s.distance_km, s.duration_seconds) ? ` · ${esc(pace(s.distance_km, s.duration_seconds))}` : ""}`
+                : `${esc(s.weight_kg ?? "—")} kg × ${esc(s.reps ?? "—")}${s.unilateral ? ` ${t("/côté")}` : ""}${s.weight_kg && s.reps ? ` (1RM ${estimate1RM(s.weight_kg, s.reps)} kg)` : ""}`}</span>
             </div>
           `).join("")}
         </div>
@@ -354,7 +357,7 @@ async function openWorkoutEditor(workout, sets, body, onSaved, onCancel) {
   const groups = new Map();
   [...sets].sort(bySetOrder).forEach(s => {
     if (!groups.has(s.exercise_title)) { groups.set(s.exercise_title, []); order.push(s.exercise_title); }
-    groups.get(s.exercise_title).push({ id: s.id, set_type: s.set_type || "normal", weight_kg: s.weight_kg, reps: s.reps, unilateral: !!s.unilateral });
+    groups.get(s.exercise_title).push({ id: s.id, set_type: s.set_type || "normal", weight_kg: s.weight_kg, reps: s.reps, unilateral: !!s.unilateral, distance_km: s.distance_km ?? null, duration_seconds: s.duration_seconds ?? null });
   });
   const state = {
     title: workout.title || "",
@@ -478,7 +481,7 @@ async function openWorkoutEditor(workout, sets, body, onSaved, onCancel) {
       let totalSets = 0, tonnage = 0;
       const muscles = [];
       state.exercises.forEach(ex => ex.sets.forEach((st, j) => {
-        const logged = st.weight_kg != null || st.reps != null;
+        const logged = st.weight_kg != null || st.reps != null || hasCardioData(st);
         if (logged) {
           totalSets++; tonnage += (st.weight_kg || 0) * (st.reps || 0) * ((st.unilateral ?? db.isUnilateral(ex.name)) ? 2 : 1);
           const g = groupOf(ex.name);
@@ -532,7 +535,7 @@ async function exercisesFromWorkout(sets) {
   const order = [];
   const by = new Map();
   sets.forEach(s => {
-    if (s.weight_kg == null && s.reps == null) return;
+    if (s.weight_kg == null && s.reps == null && !hasCardioData(s)) return;
     if (!by.has(s.exercise_title)) { by.set(s.exercise_title, []); order.push(s.exercise_title); }
     by.get(s.exercise_title).push(s);
   });
@@ -544,6 +547,16 @@ async function exercisesFromWorkout(sets) {
     const lo = reps.length ? Math.min(...reps) : null, hi = reps.length ? Math.max(...reps) : null;
     const kgs = list.map(s => s.weight_kg).filter(k => k > 0);
     const known = library.find(e => e.name.toLowerCase() === name.toLowerCase());
+    // Cardio : objectifs distance / durée de la séance.
+    const cardioSets = all.filter(s => hasCardioData(s) && s.weight_kg == null && s.reps == null);
+    if (cardioSets.length) {
+      const best = cardioSets.reduce((b, s) => (+s.distance_km || 0) > (+b.distance_km || 0) ? s : b, cardioSets[0]);
+      return {
+        exercise_name: name, target_sets: cardioSets.length, reps_target: "",
+        target_distance_km: best.distance_km || null, target_duration_min: best.duration_seconds ? Math.round(best.duration_seconds / 6) / 10 : null,
+        rest_seconds: db.restPrefFor(name) || 60, muscle_group: known?.muscle_group || "Cardio"
+      };
+    }
     return {
       exercise_name: name,
       target_sets: list.length,
