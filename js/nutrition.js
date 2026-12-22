@@ -82,34 +82,35 @@ export async function renderNutritionPrograms(container) {
   const monthDays = Object.entries(n.log).filter(([d]) => d.startsWith(monthKey));
   const held = monthDays.filter(([, v]) => v === true).length;
   const sorted = n.programs.slice().sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
+  const { tileHtml, actionsHtml, openSheet } = await import("./tiles.js");
+  const statusOf = (p) => p.start_date > today ? t("Dès le {date}", { date: fmtDay(p.start_date) })
+    : p.end_date && p.end_date < today ? t("Terminé") : p.end_date ? t("Au {date}", { date: fmtDay(p.end_date) }) : t("En cours");
   container.innerHTML = `
-    <button class="btn btn-primary" id="food-new">+ ${t("Nouveau programme d'alimentation")}</button>
-    <p class="muted" style="font-size:13px; margin:10px 0;">${t("Un objectif de calories par jour. Chaque jour, coche « tenu » sur l'onglet Aujourd'hui : tu gagnes le tampon 🥗 du calendrier.")}</p>
-    ${cur ? `<div class="card food-stat"><b>${t("Ce mois-ci : {n} jour(s) tenu(s)", { n: held })}</b><span class="muted">${t("sur {n} renseigné(s)", { n: monthDays.length })}</span></div>` : ""}
-    ${sorted.map(p => {
-      const status = p.start_date > today ? t("Commence le {date}", { date: fmtDay(p.start_date) })
-        : p.end_date && p.end_date < today ? t("Terminé le {date}", { date: fmtDay(p.end_date) })
-        : p.end_date ? t("Jusqu'au {date}", { date: fmtDay(p.end_date) }) : t("En cours");
-      return `<div class="card food-prog ${cur?.id === p.id ? "plan-active" : ""}">
-        <div class="food-prog-head">
-          <div><div class="card-title" style="margin:0;">🥗 ${esc(p.name)}</div><div class="muted" style="font-size:13px;">${t("{kcal} kcal / jour", { kcal: Number(p.kcal).toLocaleString(locale()) })} · ${status}</div></div>
-          ${cur?.id === p.id ? `<span class="routine-badge">✅ ${t("En cours")}</span>` : ""}
-        </div>
-        ${p.notes ? `<p class="muted" style="font-size:13px; margin:6px 0 0; white-space:pre-line;">${esc(p.notes)}</p>` : ""}
-        <div class="btn-row" style="margin-top:8px;">
-          <button class="btn btn-sm btn-secondary" data-food-edit="${esc(p.id)}">${t("Modifier")}</button>
-          <button class="btn btn-sm btn-danger" data-food-del="${esc(p.id)}">${t("Supprimer")}</button>
-        </div>
-      </div>`;
-    }).join("") || `<div class="empty-state"><span class="num">🥗</span>${t("Pas encore de programme d'alimentation.")}</div>`}`;
+    <div class="tile-grid">
+      <button type="button" class="tile add" id="food-new"><span class="tile-ic">＋</span><span class="tile-t">${t("Créer")}</span></button>
+      ${cur ? `<div class="tile light"><span class="tile-big" style="color:inherit;">${held}</span><span class="tile-t">${t("Jours tenus")}</span><span class="tile-s">${t("{n} renseigné(s)", { n: monthDays.length })}</span></div>` : ""}
+      ${sorted.map(p => tileHtml({
+        attr: `data-food="${esc(p.id)}"`, icon: "🥗", title: p.name,
+        sub: `${Number(p.kcal).toLocaleString(locale())} kcal · ${statusOf(p)}`,
+        badge: cur?.id === p.id ? "▶" : "", cls: cur?.id === p.id ? "on" : ""
+      })).join("")}
+    </div>`;
   const refresh = () => renderNutritionPrograms(container);
   container.querySelector("#food-new").onclick = () => openProgramEditor(null, refresh);
-  container.querySelectorAll("[data-food-edit]").forEach(b => b.onclick = () => openProgramEditor(n.programs.find(p => p.id === b.dataset.foodEdit), refresh));
-  container.querySelectorAll("[data-food-del]").forEach(b => b.onclick = async () => {
-    const p = n.programs.find(x => x.id === b.dataset.foodDel);
-    if (!await confirmDanger({ title: t("Supprimer ce programme ?"), message: t("Les jours déjà cochés restent dans ton calendrier."), items: [esc(p?.name || "")], cancelLabel: t("Garder"), confirmLabel: t("Supprimer") })) return;
-    await saveNutrition({ ...n, programs: n.programs.filter(x => x.id !== p.id) });
-    refresh();
+  container.querySelectorAll("[data-food]").forEach(b => b.onclick = () => {
+    const p = n.programs.find(x => x.id === b.dataset.food);
+    if (!p) return;
+    openSheet({ icon: "🥗", title: p.name, sub: `${t("{kcal} kcal / jour", { kcal: Number(p.kcal).toLocaleString(locale()) })} · ${statusOf(p)}` }, (m) => {
+      m.insertAdjacentHTML("beforeend", `${p.notes ? `<p style="white-space:pre-line; margin:0;">${esc(p.notes)}</p>` : ""}
+        ${actionsHtml([["edit", "✏️", t("Modifier")], ["del", "🗑", t("Supprimer"), "danger"]])}`);
+      m.querySelector('[data-act="edit"]').onclick = () => { closeModal(); openProgramEditor(p, refresh); };
+      m.querySelector('[data-act="del"]').onclick = async () => {
+        closeModal();
+        if (!await confirmDanger({ title: t("Supprimer ce programme ?"), message: t("Les jours déjà cochés restent dans ton calendrier."), items: [esc(p?.name || "")], cancelLabel: t("Garder"), confirmLabel: t("Supprimer") })) return;
+        await saveNutrition({ ...n, programs: n.programs.filter(x => x.id !== p.id) });
+        refresh();
+      };
+    });
   });
 }
 

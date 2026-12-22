@@ -31,36 +31,21 @@ export async function renderDiscoverPlans(content) {
   // Programmes officiels d'abord, puis les mieux notés.
   list.sort((a, b) => (!!b.official - !!a.official) || score(ratings[ratingKey("plan", b.id)]) - score(ratings[ratingKey("plan", a.id)]) || String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at)));
 
+  const { planGoal, goalInfo, tileHtml, GOALS } = await import("./tiles.js");
+  const gOf = (p) => planGoal(p) || "autre";
+  const order = [...Object.keys(GOALS), "autre"];
   const draw = () => {
-    content.innerHTML = `
-      <p class="muted" style="font-size:13px; margin:0 0 10px;">${t("Programmes Skullcrusher et plans partagés : ajoute-les à tes plans, ils s'affichent ensuite dans Séance → Depuis un plan.")}</p>
-      ${list.map(p => planCard(p, ctx)).join("")}
-      ${list.some(p => !p.official) ? "" : `<p class="muted" style="font-size:13px;">${t("Partage tes propres plans depuis Plans → Mes plans.")}</p>`}`;
+    const groups = order.map(g => [g, list.filter(p => gOf(p) === g)]).filter(([, l]) => l.length);
+    content.innerHTML = groups.map(([g, l]) => `
+      <div class="tiles-head">${goalInfo(g).icon} ${esc(t(goalInfo(g).label))}<small>${l.length}</small></div>
+      <div class="tile-grid">${l.map(p => tileHtml({
+        attr: `data-popen="${esc(p.id)}"`, icon: p.official ? "⭐" : ctx.friendUids.has(p.owner_uid) ? "👥" : "🌍", title: p.name,
+        sub: t("{w} sem. · {d}/sem.", { w: weeksOf(p), d: daysOf(p) }),
+        badge: ctx.added.has(p.id) ? "✓" : "", cls: p.official ? "light" : ""
+      })).join("")}</div>`).join("");
     content.querySelectorAll("[data-popen]").forEach(el => el.onclick = () => openPlanDetail(list.find(p => p.id === el.dataset.popen), ctx, draw));
-    content.querySelectorAll("[data-prate]").forEach(b => b.onclick = (e) => { e.stopPropagation(); ratePlan(list.find(p => p.id === b.dataset.prate), ctx, draw); });
-    content.querySelectorAll("[data-padd]").forEach(b => b.onclick = (e) => { e.stopPropagation(); addPlan(list.find(p => p.id === b.dataset.padd), ctx, b, draw); });
   };
   draw();
-}
-
-function planCard(p, ctx) {
-  const mine = p.owner_uid === ctx.myUid;
-  const rating = ctx.ratings[ratingKey("plan", p.id)];
-  const done = ctx.added.has(p.id);
-  const meta = [p.level && db.ROUTINE_LEVELS[p.level], p.goal && db.ROUTINE_GOALS[p.goal]].filter(Boolean);
-  return `
-    <div class="card feed-card" data-popen="${esc(p.id)}">
-      <div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">
-        <div style="min-width:0;">
-          <div class="card-title" style="margin-bottom:2px;">${esc(p.name)}${p.official ? ` <span class="official-badge">⭐ ${t("Officiel")}</span>` : ""}</div>
-          <div class="muted" style="font-size:13px;">${t("par {name}", { name: mine ? t("toi") : esc(p.owner_name || t("Anonyme")) })}${ctx.friendUids.has(p.owner_uid) ? ` · 👥 ${t("ami")}` : ""} · ${t("{w} sem. · {d} séances/sem.", { w: weeksOf(p), d: daysOf(p) })}</div>
-        </div>
-        <button class="rate-btn ${rating?.mine ? "rated" : ""}" data-prate="${esc(p.id)}" ${mine ? "disabled" : ""}>${starsHtml(rating, { compact: true })}</button>
-      </div>
-      ${planScheduleHtml(p)}
-      ${meta.length ? `<div class="chip-row" style="margin:8px 0 0;">${meta.map(m => `<span class="routine-badge">${esc(m)}</span>`).join("")}</div>` : ""}
-      ${mine ? "" : `<button class="btn btn-sm ${done ? "btn-secondary" : "btn-primary"}" data-padd="${esc(p.id)}" style="margin-top:10px;" ${done ? "disabled" : ""}>${done ? t("✓ Dans tes plans") : t("+ Ajouter à mes plans")}</button>`}
-    </div>`;
 }
 
 function ratePlan(p, ctx, redraw) {
