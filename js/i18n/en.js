@@ -1786,5 +1786,13 @@ export default {
   "Choisir un plan": "Pick a plan",
   "{routine} est prévue un autre jour. La faire maintenant ?": "{routine} is planned for another day. Do it now?",
   "Refaire": "Redo",
-  "Libre": "Free"
+  "Libre": "Free",
+  "Personnaliser": "Customize",
+  "Onglets": "Tabs",
+  "Par défaut": "Default",
+  "Imprimer": "Print",
+  "sem. d'affilée": "wk in a row",
+  "Mois d'avant : {month}": "Previous month: {month}",
+  "Étoiles": "Stars",
+  "Mois d'avant": "Previous month"
 };

@@ -397,6 +397,24 @@ export async function getPresences(uids) {
   return res.filter(Boolean);
 }
 
+// ==================== CALENDRIER PARTAGÉ AVEC LES AMIS ====================
+// calendars/{uid} : objectifs remplis des derniers jours (lettres g, c, f)
+// et séances prévues des semaines à venir. Lisible par ses amis seulement
+// (firestore.rules), pour le calendrier imprimé.
+export async function setMyCalendar(data) {
+  await setDoc(doc(dbase, "calendars", requireUid()), data);
+}
+export async function getCalendars(uids) {
+  const out = {};
+  await Promise.all([...new Set(uids)].map(async (uid) => {
+    try {
+      const snap = await getDoc(doc(dbase, "calendars", uid));
+      if (snap.exists()) out[uid] = snap.data();
+    } catch (_) { /* pas (ou plus) amis, ou règles pas encore publiées */ }
+  }));
+  return out;
+}
+
 // ==================== DOUBLONS D'EXERCICES ====================
 // Fusionner « from » dans « to » : ses propres séries et routines prennent
 // le nom gardé (historique, stats et records réunis), le temps de repos

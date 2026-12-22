@@ -88,7 +88,30 @@ export async function publishMyStamps(force = false) {
   lastPublish = Date.now();
   const db = await import("./db.js");
   await db.updatePublicProfile({ stamps: await computeMyStampTotals() });
+  publishMyCalendar().catch(e => console.warn("[Skullcrusher] Calendrier partagé :", e?.code || e));
 }
+
+// Calendrier partagé avec les amis : tampons des 70 derniers jours et
+// séances prévues des 60 prochains (calendrier imprimé).
+export async function publishMyCalendar() {
+  const [workouts, nutrition, plans, db] = await Promise.all([getWorkouts(), getNutrition(), import("./plans.js"), import("./db.js")]);
+  const now = new Date();
+  const from = new Date(now); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 70);
+  const tomorrow = new Date(now); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
+  const days = {};
+  stampsByDay(workouts, nutrition, from, tomorrow).forEach((st, k) => {
+    const v = (st.gym ? "g" : "") + (st.cardio ? "c" : "") + (st.food ? "f" : "");
+    if (v) days[k] = v;
+  });
+  const until = new Date(tomorrow); until.setDate(until.getDate() + 60);
+  const planned = {};
+  (await plans.plannedDays(new Date(tomorrow.getTime() - 86400000), until)).forEach((names, k) => {
+    if (Object.keys(planned).length < 100) planned[k] = names.slice(0, 4).map(n => String(n).slice(0, 40));
+  });
+  await db.setMyCalendar({ days, planned, updated_at: now.toISOString() });
+}
+// "gcf" → { gym, cardio, food }
+export const stampsFromLetters = (v) => ({ gym: /g/.test(v || ""), cardio: /c/.test(v || ""), food: /f/.test(v || "") });
 
 // Carte « Aujourd'hui » : tampons du jour et objectif d'alimentation.
 export async function renderTodayGoals(el, onChange) {

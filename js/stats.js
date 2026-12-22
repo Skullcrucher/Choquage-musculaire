@@ -111,7 +111,7 @@ export async function renderStats(container) {
   }
 }
 
-async function renderGeneralStats(container) {
+export async function renderGeneralStats(container) {
   const [exercises, workouts] = await Promise.all([getExercises(), getWorkouts()]);
   const exerciseNames = [...new Set(exercises.map(e => e.name))].sort((a, b) => a.localeCompare(b, "fr"));
   const muscleGroups = [...new Set(exercises.map(e => e.muscle_group))].sort();
@@ -137,20 +137,17 @@ async function renderGeneralStats(container) {
       <div class="stat-box"><span class="num">${Math.round(totalTonnage / 1000)}</span><span class="lbl">${t("tonnes soulevées")}</span></div>
       <div class="stat-box"><span class="num">${totalSets}</span><span class="lbl">${t("séries loggées")}</span></div>
     </div>
-    ${kcal30 ? `<p class="muted" style="margin:-4px 0 12px; font-size:13px;">🔥 ${t("≈ {week} kcal cette semaine · ≈ {month} kcal sur 30 jours (estimation)", { week: kcal7.toLocaleString(locale()), month: kcal30.toLocaleString(locale()) })}</p>` : ""}
+    ${kcal30 ? `<div class="num-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr));"><div class="num-tile"><b>≈${kcal7.toLocaleString(locale())}</b><span>🔥 kcal · ${t("7 jours")}</span></div><div class="num-tile"><b>≈${kcal30.toLocaleString(locale())}</b><span>🔥 kcal · ${t("30 jours")}</span></div></div>` : ""}
 
     <div class="card">
-      <div class="muted" style="margin-bottom:4px;">${t("Période")}</div>
       <div class="chip-row" id="period-chips">
         ${PERIODS.map(p => `<div class="chip ${state.periodWeeks === p.weeks ? "active" : ""}" data-weeks="${p.weeks ?? ""}">${t(p.label)}</div>`).join("")}
       </div>
-      <div class="muted" style="margin:12px 0 4px;">${t("Vue")}</div>
-      <div class="chip-row" id="mode-chips">
+      <div class="chip-row" id="mode-chips" style="margin-top:10px;">
         <div class="chip ${state.mode === "muscle" ? "active" : ""}" data-mode="muscle">${t("Par muscle")}</div>
         <div class="chip ${state.mode === "exercise" ? "active" : ""}" data-mode="exercise">${t("Par exercice")}</div>
         <div class="chip ${state.mode === "custom" ? "active" : ""}" data-mode="custom">${t("Personnalisé")}</div>
       </div>
-      <p class="muted" id="stats-load-info" style="margin:10px 0 0; font-size:12px;"></p>
     </div>
 
     <div id="stats-content"></div>

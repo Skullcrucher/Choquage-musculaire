@@ -56,6 +56,21 @@ service cloud.firestore {
       allow delete: if isSignedIn() && request.auth.uid == uid;
     }
 
+    // Calendrier partagé : objectifs remplis des derniers jours et séances
+    // prévues (calendrier imprimé avec ses amis). Lisible par soi et ses
+    // amis (amitié acceptée) seulement.
+    match /calendars/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isFriendOf(uid));
+      allow create, update: if isSignedIn() && request.auth.uid == uid
+                    && request.resource.data.keys().hasOnly(['days', 'planned', 'updated_at'])
+                    && request.resource.data.days is map
+                    && request.resource.data.days.size() <= 100
+                    && request.resource.data.planned is map
+                    && request.resource.data.planned.size() <= 100
+                    && request.resource.data.updated_at is string;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
     // Plans partagés : copie d'un plan (et de ses routines) visible par les
     // amis choisis ou par tous. Seul l'auteur écrit.
     match /shared_plans/{planId} {

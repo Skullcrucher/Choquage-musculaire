@@ -47,7 +47,7 @@ export function routineMetaChips(r) {
 // Onglet Plans → Séances : tuiles triées par objectif ; une séance
 // s'ouvre dans une feuille (exercices + actions).
 let routinesGoal = "";
-async function renderMyRoutines(content) {
+export async function renderMyRoutines(content) {
   const [all, planIds, tiles] = await Promise.all([getRoutines(), import("./plans.js").then(m => m.planRoutineIds()).catch(() => new Set()), import("./tiles.js")]);
   if (!content.isConnected) return;
   const { routineGoal, goalInfo, goalFilterHtml, tileHtml, actionsHtml, openSheet } = tiles;

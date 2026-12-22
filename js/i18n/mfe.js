@@ -1785,5 +1785,13 @@ export default {
   "Choisir un plan": "Swazir enn plan",
   "{routine} est prévue un autre jour. La faire maintenant ?": "{routine} prevwar pou enn lot zour. Fer li aster?",
   "Refaire": "Refer",
-  "Libre": "Lib"
+  "Libre": "Lib",
+  "Personnaliser": "Personaliz",
+  "Onglets": "Longlet",
+  "Par défaut": "Par defo",
+  "Imprimer": "Inprim",
+  "sem. d'affilée": "sem. swivi",
+  "Mois d'avant : {month}": "Mwa avan: {month}",
+  "Étoiles": "Zetwal",
+  "Mois d'avant": "Mwa avan"
 };
