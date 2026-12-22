@@ -132,7 +132,7 @@ function renderMine(content) {
       </div>
       <div class="cal-grid" id="cal-grid"></div>
       <div class="cal-legend" id="cal-legend"><span><i class="cal-dot planned"></i>${t("à venir (plan)")}</span><span><i class="s-gym"></i>${t("Salle")}</span><span><i class="s-cardio"></i>${t("Cardio")}</span><span><i class="s-food"></i>${t("Alimentation")}</span></div>
-      <button class="btn btn-secondary btn-sm" id="print-month" style="margin-top:10px;">🖨️ ${t("Calendrier à imprimer (A3, avec mes amis)")}</button>
+      <button class="btn btn-secondary btn-sm" id="print-month" style="margin-top:10px;">🖨️ ${t("Imprimer")}</button>
     </div>
     <h3 class="muted" style="margin:18px 0 6px;" id="list-label">${t("Séances récentes")}</h3>
     <div id="workout-list"></div>

@@ -10,6 +10,7 @@ import { initAuth, renderLoginGate, renderUnauthorizedGate, isAuthorized } from 
 import { t, translateStatic } from "./i18n.js";
 import { esc, DESKTOP_QUERY } from "./utils.js";
 import { applyAccent, loadAccentFromAccount } from "./theme.js";
+import { EXTRA_RENDER, setupDesktopTabs, visibleTabOrder } from "./desktop-tabs.js";
 
 applyAccent();
 
@@ -24,7 +25,9 @@ const TABS = {
   plans: { render: renderBiblio },
   palmares: { render: renderPalmares },
   // Réglages : ouverts par la photo de profil (en haut à droite).
-  reglages: { render: renderReglages }
+  reglages: { render: renderReglages },
+  // Onglets en plus sur ordinateur (barre latérale personnalisable).
+  ...Object.fromEntries(Object.entries(EXTRA_RENDER).map(([k, render]) => [k, { render }]))
 };
 // Anciens onglets (versions précédentes de l'app).
 const OLD_TABS = { seance: "today", progres: "calendrier", historique: "calendrier", stats: "calendrier", biblio: "plans", feed: "today", musique: "today", reglages: "today" };
@@ -69,7 +72,7 @@ const view = document.getElementById("view");
 const tabbar = document.getElementById("tabbar");
 let activeTab = localStorage.getItem("skullcrusher_last_tab") || HOME_TAB;
 activeTab = OLD_TABS[activeTab] || activeTab;
-if (!TABS[activeTab]) activeTab = HOME_TAB;
+if (!TABS[activeTab] || (EXTRA_RENDER[activeTab] && !desktopMq.matches)) activeTab = HOME_TAB;
 let renderToken = 0;
 let appReady = false; // connecté et autorisé : les onglets peuvent s'afficher
 
@@ -150,7 +153,6 @@ document.addEventListener("pointerdown", () => setTimeout(syncBackHandling, 0), 
 // ---------- Transitions entre onglets ----------
 // L'écran quitté glisse et s'efface du côté opposé à l'onglet choisi ;
 // le nouveau arrive de l'autre côté. La pastille de la barre suit l'onglet.
-const TAB_ORDER = ["today", "calendrier", "plans", "palmares", "reglages"];
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const tabPill = document.getElementById("tab-pill");
 
@@ -170,7 +172,8 @@ desktopMq.addEventListener?.("change", () => setTimeout(() => placeTabPill(false
 
 function animateTabChange(from, to) {
   if (!view || from === to || reduceMotion.matches || !view.children.length) return;
-  const dir = TAB_ORDER.indexOf(to) >= TAB_ORDER.indexOf(from) ? 1 : -1;
+  const order = [...visibleTabOrder(tabbar), "reglages"];
+  const dir = order.indexOf(to) >= order.indexOf(from) ? 1 : -1;
   // Ancien écran : déplacé (pas copié) dans un calque qui s'efface.
   const r = view.getBoundingClientRect();
   const ghost = document.createElement("div");
@@ -227,6 +230,13 @@ if (/[?&]refresh=/.test(location.search)) {
 
 document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+// Ordinateur : onglets en plus, montrés / cachés / réordonnés.
+setupDesktopTabs(tabbar, (tab) => switchTab(tab), () => {
+  // Onglet devenu caché (passage sur téléphone, ou retiré) : retour à l'accueil.
+  const btn = tabbar.querySelector(`.tab-btn[data-tab="${activeTab}"]`);
+  if (activeTab !== "reglages" && (!btn || btn.hidden) && appReady) switchTab(HOME_TAB);
+  else setTimeout(() => placeTabPill(false), 30);
 });
 
 function updateSyncStatus() {

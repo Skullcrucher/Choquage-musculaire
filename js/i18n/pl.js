@@ -1795,5 +1795,13 @@ export default {
   "Choisir un plan": "Wybierz plan",
   "{routine} est prévue un autre jour. La faire maintenant ?": "{routine} jest zaplanowana na inny dzień. Zrobić ją teraz?",
   "Refaire": "Powtórz",
-  "Libre": "Wolna"
+  "Libre": "Wolna",
+  "Personnaliser": "Dostosuj",
+  "Onglets": "Karty",
+  "Par défaut": "Domyślne",
+  "Imprimer": "Drukuj",
+  "sem. d'affilée": "tyg. z rzędu",
+  "Mois d'avant : {month}": "Poprzedni miesiąc: {month}",
+  "Étoiles": "Gwiazdki",
+  "Mois d'avant": "Poprzedni miesiąc"
 };

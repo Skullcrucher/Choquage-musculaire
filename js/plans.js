@@ -362,6 +362,26 @@ export async function planRoutineIds() {
   return ids;
 }
 
+// Séances prévues (aujourd'hui compris, pas encore faites) entre deux
+// dates, tous plans programmés : Map "AAAA-MM-JJ" → [noms].
+export async function plannedDays(from, to) {
+  const [state, routines, workouts] = await Promise.all([getPlans(), getRoutines(), getWorkouts()]);
+  const out = new Map();
+  if (!state.activeIds?.length) return out;
+  const todayK = dayStr(new Date()), fromK = dayStr(from), toK = dayStr(to);
+  for (let d = mondayOf(from); d < to; d.setDate(d.getDate() + 7)) {
+    const mid = new Date(d); mid.setDate(d.getDate() + 3);
+    const list = plansAt(state, mid);
+    (list.length ? list : plansAt(state, new Date(d))).forEach(plan => planWeek(plan, new Date(d), routines, workouts).cells.forEach(c => {
+      const k = dayStr(c.date);
+      if (!c.routine || c.done || k < todayK || k < fromK || k >= toK) return;
+      if (!out.has(k)) out.set(k, []);
+      out.get(k).push(c.routine.name);
+    }));
+  }
+  return out;
+}
+
 // Une séance associée à la main (plan.links) ne compte que pour la routine
 // choisie ; sinon, même routine (ou même titre pour une séance libre).
 const matchesRoutine = (w, routine, plan) => {
@@ -642,40 +662,43 @@ export async function renderPlanTracking(content, { onOpenWorkout } = {}) {
   const nf = (n) => Math.round(n).toLocaleString(locale());
   const status = pos.status === "upcoming" ? t("Commence le {date}", { date: parseDay(plan.start_date).toLocaleDateString(locale(), { day: "numeric", month: "long" }) })
     : pos.status === "done" ? t("Terminé") : t("Semaine {w}/{total} · {block}", { w: pos.week, total: pos.total, block: esc(pos.block.name || t("Bloc {n}", { n: pos.blockIndex + 1 })) });
+  const { planGoal, goalInfo } = await import("./tiles.js");
+  const shortStatus = (p) => { const q = planPosition(p); return q.status === "upcoming" ? t("Dans {n} j", { n: q.startsIn }) : q.status === "done" ? t("Terminé") : t("Sem. {w}/{total}", { w: q.week, total: q.total }); };
+  const ordered = plans.slice().sort((a, b) => (b.id === active) - (a.id === active));
   content.innerHTML = `
-    ${plans.length > 1 ? `<div class="chip-row" style="margin-bottom:12px;">${plans.map(p => `<div class="chip ${p.id === plan.id ? "active" : ""}" data-track="${esc(p.id)}">${p.id === active ? "✅ " : ""}${esc(p.name)}</div>`).join("")}</div>` : ""}
-    <div class="card plan-track">
-      <div class="card-title" style="margin-bottom:2px;">📅 ${esc(plan.name)}</div>
-      <div class="muted" style="font-size:13px;">${status}</div>
+    ${plans.length > 1 ? `<div class="week-tiles">${ordered.map(p => `<button type="button" class="tile small ${p.id === plan.id ? "on" : ""}" data-track="${esc(p.id)}">
+        ${p.id === active ? `<span class="tile-badge">▶</span>` : ""}
+        <span class="tile-ic">${goalInfo(planGoal(p) || "autre").icon}</span>
+        <span class="tile-t">${esc(p.name)}</span>
+        <span class="tile-s">${esc(shortStatus(p))}</span></button>`).join("")}</div>` : ""}
+    <div class="track-hero">
+      <div class="track-hero-top">
+        <div style="min-width:0;"><div class="track-name">${esc(plan.name)}</div><div class="track-status">${pos.status === "running" ? t("Sem. {w}/{total}", { w: pos.week, total: pos.total }) : esc(shortStatus(plan))}${pos.status === "running" && BLOCK_GOALS[blockGoal(pos.block)] ? ` · ${BLOCK_GOALS[blockGoal(pos.block)].icon} ${esc(t(BLOCK_GOALS[blockGoal(pos.block)].label))}` : ""}</div></div>
+        <div class="track-pct">${weekPct}<small>%</small></div>
+      </div>
       <div class="plan-track-bar"><div style="width:${weekPct}%"></div></div>
-      <div class="muted" style="font-size:12px; display:flex; justify-content:space-between;"><span>${t("Avancement du plan")}</span><span>${weekPct} %</span></div>
-      <div class="stat-grid" style="grid-template-columns:repeat(3,1fr); margin-top:12px;">
-        <div class="stat-box"><span class="num">${st.done}<small>/${st.planned}</small></span><span class="lbl">${t("séances faites")}</span></div>
-        <div class="stat-box"><span class="num">${st.adherence == null ? "—" : st.adherence + "%"}</span><span class="lbl">${t("assiduité")}</span></div>
-        <div class="stat-box"><span class="num">${st.streak}</span><span class="lbl">${t("semaine(s) complète(s) d'affilée")}</span></div>
-      </div>
-      <div class="stat-grid" style="grid-template-columns:repeat(3,1fr); margin-top:8px;">
-        <div class="stat-box"><span class="num">${st.tonnage >= 10000 ? nf(st.tonnage / 1000) + " t" : nf(st.tonnage) + " kg"}</span><span class="lbl">${t("soulevés")}</span></div>
-        <div class="stat-box"><span class="num">${nf(st.sets)}</span><span class="lbl">${t("séries")}</span></div>
-        <div class="stat-box"><span class="num">${st.minutes >= 60 ? Math.floor(st.minutes / 60) + " h" : nf(st.minutes) + " min"}</span><span class="lbl">${t("d'entraînement")}</span></div>
-      </div>
-      <p class="muted" style="font-size:12px; margin:8px 0 0;">${t("Assiduité = séances faites / séances prévues jusqu'à aujourd'hui.")}</p>
-      <button class="btn btn-primary share-btn" id="share-plan" style="margin-top:12px;">📸 ${t("Partager l'état de mon plan")}</button>
     </div>
+    <div class="num-tiles">
+      <div class="num-tile"><b>${st.done}<small>/${st.planned}</small></b><span>${t("séances")}</span></div>
+      <div class="num-tile"><b>${st.adherence == null ? "—" : st.adherence + "<small>%</small>"}</b><span>${t("assiduité")}</span></div>
+      <div class="num-tile"><b>${st.streak}</b><span>${t("sem. d'affilée")}</span></div>
+      <div class="num-tile"><b>${st.tonnage >= 10000 ? nf(st.tonnage / 1000) + "<small>t</small>" : nf(st.tonnage) + "<small>kg</small>"}</b><span>${t("soulevés")}</span></div>
+      <div class="num-tile"><b>${nf(st.sets)}</b><span>${t("séries")}</span></div>
+      <div class="num-tile"><b>${st.minutes >= 60 ? Math.floor(st.minutes / 60) + "<small>h</small>" : nf(st.minutes) + "<small>min</small>"}</b><span>${t("d'entraînement")}</span></div>
+    </div>
+    <button class="btn btn-primary share-btn" id="share-plan" style="margin-bottom:14px;">📸 ${t("Partager")}</button>
+    <div class="tiles-head">${t("Semaines")}<small>${st.done}/${st.planned}</small></div>
     <div class="card">
-      <div class="card-title">${t("Semaine par semaine")}</div>
       <div class="plan-weeks">
         ${st.weeks.map(w => `
           <div class="plan-wrow ${w.state}">
-            <div class="plan-wnum">S${w.n}<span>${esc(w.block?.name || "")}</span></div>
-            <div class="plan-wdays">${w.slots.map((s, si) => `<span class="plan-wdot ${s.done ? "done" : w.state === "future" || (!s.past && !s.done) ? "todo" : "missed"} ${w.state !== "future" ? "tap" : ""}" ${w.state !== "future" ? `data-slot="${w.n - 1}:${si}" role="button"` : ""} title="${esc(s.routine.name)}${s.dow ? ` · ${esc(dowLabel(s.dow, "long"))}` : ""}">${s.done ? (s.linked ? "🔗" : "✓") : s.dow ? esc(dowLabel(s.dow, "narrow")) : "↺"}</span>`).join("") || `<span class="muted" style="font-size:12px;">${t("Repos")}</span>`}</div>
+            <div class="plan-wnum">S${w.n}<span>${BLOCK_GOALS[blockGoal(w.block)]?.icon || ""}</span></div>
+            <div class="plan-wdays">${w.slots.map((s, si) => `<span class="plan-wdot ${s.done ? "done" : w.state === "future" || (!s.past && !s.done) ? "todo" : "missed"} ${w.state !== "future" ? "tap" : ""}" ${w.state !== "future" ? `data-slot="${w.n - 1}:${si}" role="button"` : ""} title="${esc(s.routine.name)}${s.dow ? ` · ${esc(dowLabel(s.dow, "long"))}` : ""}">${s.done ? (s.linked ? "🔗" : "✓") : s.dow ? esc(dowLabel(s.dow, "narrow")) : "↺"}</span>`).join("") || `<span class="muted" style="font-size:12px;">😴</span>`}</div>
             <div class="plan-wcount">${w.state === "future" ? "" : `${w.done}/${w.slots.length}`}</div>
           </div>`).join("")}
       </div>
-      <p class="muted" style="font-size:12px; margin:8px 0 0;">✓ ${t("faite")} · 🔗 ${t("associée")} · <span style="color:var(--red);">■</span> ${t("manquée")} · <span style="opacity:.6;">■</span> ${t("à venir")}</p>
-      <p class="muted" style="font-size:12px; margin:4px 0 0;">${t("Touche une séance manquée pour y associer une séance déjà faite cette semaine-là.")}</p>
     </div>
-    ${st.workouts.length ? `<h3 class="muted" style="margin:18px 0 6px;">${t("Séances du plan")}</h3>
+    ${st.workouts.length ? `<div class="tiles-head" style="margin-top:16px;">${t("Séances du plan")}<small>${st.workouts.length}</small></div>
       ${st.workouts.slice(0, 30).map(w => `
         <div class="list-row" data-plan-w="${esc(w.id)}" style="cursor:pointer;">
           <div><div class="list-row-title">${esc(w.title)}</div><div class="list-row-sub">${new Date(w.start_time).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" })}</div></div>
@@ -1117,6 +1140,7 @@ async function openPlanEditor(plan, allRoutines, onSaved) {
       <button class="btn btn-primary" id="pl-save">${t("Enregistrer")}</button>
     </div>
   `, (m) => {
+    m.classList.add("modal-wide", "plan-editor"); // ordinateur : plus large
     const readBlocks = () => {
       m.querySelectorAll("[data-block]").forEach(el => {
         const b = state.blocks[+el.dataset.block];

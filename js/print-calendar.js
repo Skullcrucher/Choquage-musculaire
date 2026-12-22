@@ -19,7 +19,7 @@ const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const fmtMin = (m) => !m ? "" : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
 
 // État gardé d'une ouverture à l'autre (mois, options, amis cochés).
-const state = { month: null, mine: true, planned: true, stamps: true, friends: new Set(), friendsLoaded: false };
+const state = { month: null, mine: true, planned: true, stamps: true, stars: true, recap: true, friends: new Set(), friendsLoaded: false };
 
 export async function openPrintCalendar(month = new Date()) {
   state.month = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -49,6 +49,7 @@ export async function openPrintCalendar(month = new Date()) {
   friends.forEach((f, i) => { f.color = FRIEND_COLORS[i % FRIEND_COLORS.length]; });
   if (!state.friendsLoaded) { friends.slice(0, MAX_FRIENDS).forEach(f => state.friends.add(f.uid)); state.friendsLoaded = true; }
   const friendCache = new Map(); // "uid|AAAA-MM" → séances
+  const calCache = new Map(); // uid → calendrier partagé (ou null)
 
   const draw = async () => {
     const y = state.month.getFullYear(), m = state.month.getMonth();
@@ -62,6 +63,20 @@ export async function openPrintCalendar(month = new Date()) {
       const list = await db.listFriendWorkoutsBetween(missing.map(f => f.uid), dayKey(from), dayKey(to)).catch(e => { console.warn("[Skullcrusher] Calendrier : séances des amis", e); return []; });
       missing.forEach(f => friendCache.set(`${f.uid}|${monthKey}`, list.filter(w => w.owner_uid === f.uid)));
     }
+    // Calendriers partagés des amis (objectifs remplis, séances prévues).
+    const needCal = picked.filter(f => !calCache.has(f.uid));
+    if (needCal.length) {
+      const cals = (await db.getCalendars(needCal.map(f => f.uid)).catch(() => null)) || {};
+      needCal.forEach(f => calCache.set(f.uid, cals[f.uid] || null));
+    }
+    // Mois d'avant : séances des amis (salle, cardio) si leur calendrier
+    // partagé ne remonte pas jusque-là.
+    const pFrom = new Date(y, m - 1, 1), pKey = dayKey(pFrom).slice(0, 7);
+    const needPrev = state.recap ? picked.filter(f => !friendCache.has(`${f.uid}|${pKey}`)) : [];
+    if (needPrev.length) {
+      const list = (await db.listFriendWorkoutsBetween(needPrev.map(f => f.uid), dayKey(pFrom), dayKey(from)).catch(() => null)) || [];
+      needPrev.forEach(f => friendCache.set(`${f.uid}|${pKey}`, list.filter(w => w.owner_uid === f.uid)));
+    }
     if (!root.isConnected) return;
 
     // Entrées par jour.
@@ -74,6 +89,35 @@ export async function openPrintCalendar(month = new Date()) {
     if (state.planned && planCtx) plannedOf(planCtx, y, m, myWorkouts).forEach(([k, name]) => add(k, { who: "plan", color: ME_COLOR, text: name, planned: true }));
     picked.forEach(f => (friendCache.get(`${f.uid}|${monthKey}`) || []).filter(inMonth)
       .forEach(w => add(dayKey(new Date(w.start_time)), { who: f.uid, color: f.color, text: `${f.name} · ${w.title || t("Séance")}`, sub: fmtMin(sessionMinutes(w)) })));
+    // Séances prévues des amis (leur plan), à partir d'aujourd'hui.
+    if (state.planned) picked.forEach(f => Object.entries(calCache.get(f.uid)?.planned || {}).forEach(([k, names]) => {
+      if (k < dayKey(now) || !k.startsWith(monthKey) || !Array.isArray(names)) return;
+      names.forEach(n => add(k, { who: f.uid + ":plan", color: f.color, text: `${f.name} · ${n}`, planned: true }));
+    }));
+
+    // Étoiles : une par personne et par jour où elle a rempli au moins un
+    // objectif. Rien n'est marqué les autres jours.
+    const people = [
+      ...(state.mine || state.planned ? [{ uid: "me", name: myName, color: ME_COLOR }] : []),
+      ...picked
+    ];
+    const daysOf = (person, a, b) => {
+      if (person.uid === "me") return stampsMod ? stampsMod.stampsByDay(myWorkouts, nutrition, a, b) : new Map();
+      const out = new Map();
+      const cal = calCache.get(person.uid);
+      Object.entries(cal?.days || {}).forEach(([k, v]) => { const d = new Date(k + "T12:00"); if (d >= a && d < b && stampsMod) out.set(k, stampsMod.stampsFromLetters(v)); });
+      // Séances visibles : salle / cardio (si le calendrier partagé manque).
+      const key = `${person.uid}|${dayKey(a).slice(0, 7)}`;
+      (friendCache.get(key) || []).forEach(w => {
+        const d = new Date(w.start_time);
+        if (!w.end_time || d < a || d >= b || d > now || !stampsMod) return;
+        const k = dayKey(d), kinds = stampsMod.workoutKinds(w), cur = out.get(k) || { gym: false, cardio: false, food: false };
+        out.set(k, { ...cur, gym: cur.gym || kinds.gym, cardio: cur.cardio || kinds.cardio });
+      });
+      return out;
+    };
+    const starDays = new Map(people.map(pp => [pp.uid, daysOf(pp, from, to)]));
+    const starCount = (map) => [...map.values()].filter(st => st.gym || st.cardio || st.food).length;
 
     // Grille : semaines du mois (lundi ou dimanche en premier).
     const weeks = [];
@@ -97,6 +141,25 @@ export async function openPrintCalendar(month = new Date()) {
     byDay.forEach(list => list.forEach(e => { counts[e.who] = (counts[e.who] || 0) + 1; }));
     const title = state.month.toLocaleDateString(locale(), { month: "long", year: "numeric" });
 
+    // Mois d'avant, même période : objectifs remplis par chacun.
+    const recapHtml = () => {
+      const pTo = from, nDays = new Date(y, m, 0).getDate();
+      const pTitle = pFrom.toLocaleDateString(locale(), { month: "long" });
+      return `<section class="pc-recap">
+        <div class="pc-recap-title">${esc(t("Mois d'avant : {month}", { month: pTitle }))}</div>
+        ${people.map(pp => {
+          const map = daysOf(pp, pFrom, pTo);
+          const tot = { gym: 0, cardio: 0, food: 0 };
+          map.forEach(st => { tot.gym += st.gym ? 1 : 0; tot.cardio += st.cardio ? 1 : 0; tot.food += st.food ? 1 : 0; });
+          return `<div class="pc-recap-row">
+            <b style="color:${pp.color}">${esc(pp.name)}</b>
+            <div class="pc-recap-days">${Array.from({ length: nDays }, (_, i) => { const st = map.get(dayKey(new Date(y, m - 1, i + 1))); const on = st && (st.gym || st.cardio || st.food); return `<span class="${on ? "on" : ""}" style="--c:${pp.color}">${on ? "★" : i + 1}</span>`; }).join("")}</div>
+            <span class="pc-recap-tot">★ ${starCount(map)} · 🏋️ ${tot.gym} · 🏃 ${tot.cardio} · 🥗 ${tot.food}</span>
+          </div>`;
+        }).join("")}
+      </section>`;
+    };
+
     root.innerHTML = `
       <div class="pc-controls">
         <div class="pc-bar">
@@ -112,6 +175,8 @@ export async function openPrintCalendar(month = new Date()) {
           <label><input type="checkbox" id="pc-mine" ${state.mine ? "checked" : ""}> ${t("Mes séances faites")}</label>
           ${planCtx ? `<label><input type="checkbox" id="pc-planned" ${state.planned ? "checked" : ""}> ${t("Séances prévues (plan)")}</label>` : ""}
           <label><input type="checkbox" id="pc-stamps" ${state.stamps ? "checked" : ""}> ${t("Zones à tamponner")}</label>
+          <label><input type="checkbox" id="pc-stars" ${state.stars ? "checked" : ""}> ★ ${t("Étoiles")}</label>
+          <label><input type="checkbox" id="pc-recap" ${state.recap ? "checked" : ""}> ${t("Mois d'avant")}</label>
         </div>
         ${friends.length ? `<div class="pc-friends"><span class="muted">${t("Amis :")}</span>
           ${friends.map(f => `<button type="button" class="pc-friend ${state.friends.has(f.uid) ? "on" : ""}" data-pc-friend="${esc(f.uid)}" style="--c:${f.color}">${esc(f.name)}</button>`).join("")}
@@ -126,6 +191,7 @@ export async function openPrintCalendar(month = new Date()) {
             ${state.mine || state.planned ? `<span><i style="background:${ME_COLOR}"></i>${esc(myName)}${counts.me ? ` (${counts.me})` : ""}</span>` : ""}
             ${state.planned && planCtx ? `<span><i class="pc-dash" style="border-color:${ME_COLOR}"></i>${t("Prévue")}</span>` : ""}
             ${picked.map(f => `<span><i style="background:${f.color}"></i>${esc(f.name)}${counts[f.uid] ? ` (${counts[f.uid]})` : ""}</span>`).join("")}
+            ${state.stars ? `<span class="pc-legend-stars">${people.map(pp => `<b style="color:${pp.color}">★ ${starCount(starDays.get(pp.uid))}</b>`).join(" ")}</span>` : ""}
             ${state.stamps && stampsMod ? `<span class="pc-legend-stamps">${stampsMod.STAMP_KINDS.map(x => `${x.icon} ${esc(t(x.label))}`).join(" · ")} — ${t("tamponne tes objectifs remplis")}</span>` : ""}
           </div>
         </header>
@@ -138,10 +204,12 @@ export async function openPrintCalendar(month = new Date()) {
             return `<div class="pc-day ${out ? "out" : ""} ${k === todayK ? "today" : ""}">
               <div class="pc-num">${d.getDate()}</div>
               ${list.map(e => `<div class="pc-entry ${e.planned ? "planned" : ""}" style="--c:${e.color}"><span>${e.planned ? `${t("Prévu")} : ` : ""}${esc(e.text)}</span>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</div>`).join("")}
+              ${state.stars && !out ? `<div class="pc-stars">${people.map(pp => { const st = starDays.get(pp.uid)?.get(k); return st && (st.gym || st.cardio || st.food) ? `<span style="color:${pp.color}" title="${esc(pp.name)}">★</span>` : ""; }).join("")}</div>` : ""}
               ${state.stamps && !out ? stampZone(k) : ""}
             </div>`;
           }).join("")}`).join("")}
         </div>
+        ${state.recap ? recapHtml() : ""}
         <footer class="pc-foot">${t("Imprimé le {date}", { date: now.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) })}</footer>
       </div>`;
 
@@ -150,6 +218,8 @@ export async function openPrintCalendar(month = new Date()) {
     root.querySelectorAll("[data-pc-step]").forEach(b => b.onclick = () => { state.month = new Date(y, m + +b.dataset.pcStep, 1); draw(); });
     root.querySelector("#pc-mine").onchange = (e) => { state.mine = e.target.checked; draw(); };
     root.querySelector("#pc-stamps").onchange = (e) => { state.stamps = e.target.checked; draw(); };
+    root.querySelector("#pc-stars").onchange = (e) => { state.stars = e.target.checked; draw(); };
+    root.querySelector("#pc-recap").onchange = (e) => { state.recap = e.target.checked; draw(); };
     const pl = root.querySelector("#pc-planned");
     if (pl) pl.onchange = (e) => { state.planned = e.target.checked; draw(); };
     root.querySelectorAll("[data-pc-friend]").forEach(b => b.onclick = () => {

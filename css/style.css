@@ -1919,3 +1919,55 @@ html.desktop .tile-grid.g3 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tile-grid.g4 .tile-t { font-size: 12px; }
 .tile-grid.g4 .tile-big { font-size: 24px; }
 html.desktop .tile-grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* ---------- Calendrier → Plan en cours (1.03) ---------- */
+.track-hero { padding: 16px; border-radius: 26px; background: var(--tile-bg); color: var(--tile-fg); margin-bottom: 10px; }
+.track-hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.track-name { font-family: 'Anton', sans-serif; font-size: 26px; line-height: 1; text-transform: uppercase; word-break: break-word; }
+.track-status { margin-top: 4px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--tile-dim); }
+.track-pct { font-family: 'Anton', sans-serif; font-size: 48px; line-height: 0.9; }
+.track-pct small { font-size: 22px; }
+.track-hero .plan-track-bar { background: rgba(0, 0, 0, 0.1); margin: 12px 0 0; }
+.num-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.num-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 84px; min-width: 0; padding: 12px; border-radius: 20px; background: rgba(23, 24, 27, 0.92); border: 1px solid rgba(255, 255, 255, 0.07); }
+.num-tile b { font-family: 'Anton', sans-serif; font-weight: 400; font-size: 28px; line-height: 1; color: var(--amber); white-space: nowrap; }
+.num-tile b small { font-size: 14px; margin-left: 1px; }
+.num-tile span { font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.desktop .num-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* ---------- Calendrier imprimé : étoiles et mois d'avant (1.03) ---------- */
+.pc-stars { display: flex; flex-wrap: wrap; gap: 1px; font-size: 15px; line-height: 1; }
+.pc-legend-stars { gap: 8px !important; font-size: 13px; }
+.pc-recap { margin-top: 8px; padding-top: 6px; border-top: 2px solid var(--ink); display: flex; flex-direction: column; gap: 3px; }
+.pc-recap-title { font-family: 'Anton', sans-serif; font-size: 15px; text-transform: uppercase; letter-spacing: 0.02em; }
+.pc-recap-row { display: grid; grid-template-columns: 130px 1fr auto; align-items: center; gap: 8px; font-size: 11px; }
+.pc-recap-row > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-recap-days { display: grid; grid-template-columns: repeat(31, minmax(0, 1fr)); gap: 2px; }
+.pc-recap-days span { height: 16px; border-radius: 3px; background: #f1f1f3; color: #aaa; font-size: 8px; display: flex; align-items: center; justify-content: center; }
+.pc-recap-days span.on { background: color-mix(in srgb, var(--c) 18%, #fff); color: var(--c); font-size: 12px; font-weight: 900; }
+.pc-recap-tot { white-space: nowrap; color: var(--muted); font-weight: 700; }
+@media print { body.printing .pc-stars { font-size: 20px; } body.printing .pc-recap-row { font-size: 13px; } body.printing .pc-recap-days span { height: 20px; font-size: 10px; } }
+@media (max-width: 700px) { .pc-recap-row { grid-template-columns: 70px 1fr; } .pc-recap-tot { grid-column: 1 / -1; } }
+
+/* ---------- Ordinateur : onglets personnalisables (1.03) ---------- */
+.tab-btn.desk-only, .tab-edit { display: none; }
+html.desktop .tab-btn.desk-only:not([hidden]) { display: flex; }
+html.desktop .tab-btn[hidden] { display: none !important; }
+html.desktop .tab-edit:not([hidden]) {
+  display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 10px 14px; width: 100%;
+  border: 1px dashed var(--border); border-radius: 12px; background: none; color: var(--text-dim); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+html.desktop .tab-edit:hover { color: var(--text); border-color: var(--amber); }
+html.desktop .tabbar { overflow-y: auto; }
+.tabs-edit { display: flex; flex-direction: column; gap: 6px; }
+.tabs-edit-row { display: grid; grid-template-columns: 1fr 40px 40px; gap: 6px; }
+.tabs-edit-main { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-raised); color: var(--text-dim); font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.tabs-edit-main span { flex: 1; }
+.tabs-edit-main .ico { width: 20px; height: 20px; }
+.tabs-edit-row.on .tabs-edit-main { color: var(--text); border-color: var(--amber); }
+.tabs-edit-row.on .tabs-edit-main b { color: var(--amber); }
+.tabs-edit-mv { border-radius: 14px; border: 1px solid var(--border); background: var(--surface-raised); color: var(--text); font-size: 16px; cursor: pointer; }
+.tabs-edit-mv:disabled { opacity: 0.3; cursor: default; }
+.sheet-ic { color: var(--tile-fg); font-weight: 800; }
+html.desktop .plan-editor #pl-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 0 14px; align-items: start; }
+html.desktop .plan-editor .pick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
