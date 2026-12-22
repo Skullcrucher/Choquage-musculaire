@@ -131,7 +131,7 @@ export async function purgeSpotifyData() {
     });
     await batch.commit();
   }
-  await setDoc(doc(dbase, "user_private", uid), { spotify_refresh_token: deleteField(), spotify_token_client_id: deleteField(), spotify_connected_at: deleteField() }, { merge: true });
+  await setDoc(doc(dbase, "user_private", uid), { spotify_refresh_token: deleteField(), spotify_token_client_id: deleteField(), spotify_connected_at: deleteField(), spotify_client_id: deleteField(), spotify_denied_at: deleteField() }, { merge: true });
   return touched.length;
 }
 
@@ -538,7 +538,6 @@ export async function saveRoutine(routine, id = null) {
     description: routine.description || "",
     level: routine.level || "",
     goal: routine.goal || "",
-    playlist_url: routine.playlist_url || "",
     exercises: routine.exercises || [],
     ...routineDerived(routine.exercises),
     owner_uid: requireUid(),
@@ -591,7 +590,6 @@ export async function copyRoutine(routine) {
     description: routine.description || "",
     level: routine.level || "",
     goal: routine.goal || "",
-    playlist_url: routine.playlist_url || "",
     exercises,
     ...routineDerived(exercises),
     owner_uid: requireUid(),

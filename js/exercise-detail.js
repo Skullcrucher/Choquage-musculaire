@@ -1,11 +1,13 @@
 // ============================================================
 // FICHE D'EXERCICE — muscles, conseils, vidéo, historique
 // ============================================================
+import { accentHex } from "./theme.js";
 import { openModal, closeModal, estimate1RM, rmBest, rmOf, rmByKey, isoWeek, fmtDateTime, fmtDate, esc, healthNoteHtml, statsAppOnly, toast } from "./utils.js";
 import { getSetsForExercise, getWorkouts } from "./cache.js";
 import { EXERCISE_GUIDES } from "./exercise-guides.js";
 import { t, tn, getLang } from "./i18n.js";
 import { exerciseTrend, trendBadgeHtml, trendDetail } from "./trend.js";
+import { hasCardioData, cardioLine, pace } from "./cardio.js";
 
 let detailChart = null;
 
@@ -89,6 +91,7 @@ export async function openExerciseDetail(exerciseName, muscleGroupFallback = "",
       ${excluded > 0 && !statsAppOnly() ? `<p class="muted" style="font-size:12px; margin:0 0 8px;">↔ ${tn(excluded, "{n} série importée n'est pas comptée : exercice unilatéral, on ne sait pas si elle était notée par côté ou au total.", "{n} séries importées ne sont pas comptées : exercice unilatéral, on ne sait pas si elles étaient notées par côté ou au total.")} ${t("Pour les inclure, active G|D en séance et indique comment elles étaient notées.")}</p>` : ""}
       ${trend ? `<div class="trend-line trend-line-${trend.status}">${trendBadgeHtml(trend, { label: true })}<span>${esc(trendDetail(trend))} · ${tn(trend.sessions, "{n} séance ce mois-ci", "{n} séances ce mois-ci")}</span></div>`
         : sets.length ? `<p class="muted" style="font-size:13px; margin:0 0 8px;">${t("Tendance sur 30 jours : pas assez de séances récentes.")}</p>` : ""}
+      ${cardioHtml(rawSets)}
       ${sets.length ? `
         <div class="stat-grid" style="grid-template-columns: repeat(2,1fr);">
           <div class="stat-box"><span class="num">${sets.length}</span><span class="lbl">${t("séries loggées")}</span></div>
@@ -150,6 +153,32 @@ export async function openExerciseDetail(exerciseName, muscleGroupFallback = "",
   });
 }
 
+// Cardio (distance / temps) : totaux, meilleures performances et séances.
+function cardioHtml(allSets) {
+  const list = (allSets || []).filter(s => hasCardioData(s) && s.weight_kg == null && s.reps == null)
+    .sort((a, b) => String(b.workout_start_time || "").localeCompare(String(a.workout_start_time || "")));
+  if (!list.length) return "";
+  const km = list.reduce((n, s) => n + (+s.distance_km || 0), 0);
+  const sec = list.reduce((n, s) => n + (+s.duration_seconds || 0), 0);
+  const speedOf = (s) => +s.speed_kmh || (s.distance_km > 0 && s.duration_seconds > 0 ? s.distance_km / (s.duration_seconds / 3600) : 0);
+  const longest = list.reduce((b, s) => (+s.distance_km || 0) > (+b.distance_km || 0) ? s : b, list[0]);
+  const fastest = list.reduce((b, s) => speedOf(s) > speedOf(b) ? s : b, list[0]);
+  const fmtKm = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+  const hours = Math.floor(sec / 3600), mins = Math.round((sec % 3600) / 60);
+  return `
+    <div class="stat-grid" style="grid-template-columns: repeat(3,1fr);">
+      <div class="stat-box"><span class="num">${fmtKm(km)}</span><span class="lbl">${t("km au total")}</span></div>
+      <div class="stat-box"><span class="num">${hours ? `${hours} h ${String(mins).padStart(2, "0")}` : `${mins} min`}</span><span class="lbl">${t("temps total")}</span></div>
+      <div class="stat-box"><span class="num">${list.length}</span><span class="lbl">${t("sorties")}</span></div>
+    </div>
+    <p class="muted" style="font-size:13px; margin:8px 0;">
+      ${longest.distance_km > 0 ? `🏅 ${t("Plus longue : {v}", { v: esc(cardioLine(longest)) })}<br>` : ""}
+      ${speedOf(fastest) > 0 ? `⚡ ${t("Plus rapide : {v}", { v: `${fmtKm(speedOf(fastest))} km/h${fastest.distance_km > 0 && fastest.duration_seconds > 0 ? ` (${esc(pace(fastest.distance_km, fastest.duration_seconds))})` : ""}` })}` : ""}
+    </p>
+    <div class="muted" style="margin:10px 0 4px;">${t("Dernières sorties")}</div>
+    ${list.slice(0, 12).map(s => `<div class="list-row" style="cursor:default;"><div class="list-row-title">${fmtDateTime(s.workout_start_time)}</div><div class="list-row-meta">${esc(cardioLine(s))}</div></div>`).join("")}`;
+}
+
 function renderDetailChart(modalEl, sets) {
   // RM de Lombardi par semaine : série la plus lourde de la semaine.
   const perWeek = rmByKey(sets, s => isoWeek(s.workout_start_time));
@@ -161,7 +190,7 @@ function renderDetailChart(modalEl, sets) {
     type: "line",
     data: {
       labels: weeks,
-      datasets: [{ label: t("RM Lombardi (kg)"), data: weeks.map(w => perWeek[w]), borderColor: "#E02424", backgroundColor: "transparent", tension: 0.25 }]
+      datasets: [{ label: t("RM Lombardi (kg)"), data: weeks.map(w => perWeek[w]), borderColor: accentHex(), backgroundColor: "transparent", tension: 0.25 }]
     },
     options: {
       responsive: true,

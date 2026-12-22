@@ -35,7 +35,7 @@ export async function renderDiscoverPlans(content) {
     content.innerHTML = `
       <p class="muted" style="font-size:13px; margin:0 0 10px;">${t("Programmes Skullcrusher et plans partagés : ajoute-les à tes plans, ils s'affichent ensuite dans Séance → Depuis un plan.")}</p>
       ${list.map(p => planCard(p, ctx)).join("")}
-      ${list.some(p => !p.official) ? "" : `<p class="muted" style="font-size:13px;">${t("Partage tes propres plans depuis Biblio → Mes plans.")}</p>`}`;
+      ${list.some(p => !p.official) ? "" : `<p class="muted" style="font-size:13px;">${t("Partage tes propres plans depuis Plans → Mes plans.")}</p>`}`;
     content.querySelectorAll("[data-popen]").forEach(el => el.onclick = () => openPlanDetail(list.find(p => p.id === el.dataset.popen), ctx, draw));
     content.querySelectorAll("[data-prate]").forEach(b => b.onclick = (e) => { e.stopPropagation(); ratePlan(list.find(p => p.id === b.dataset.prate), ctx, draw); });
     content.querySelectorAll("[data-padd]").forEach(b => b.onclick = (e) => { e.stopPropagation(); addPlan(list.find(p => p.id === b.dataset.padd), ctx, b, draw); });
@@ -82,7 +82,7 @@ async function addPlan(p, ctx, btn, redraw, activate = false, start = null) {
   try {
     await addPlanFromTemplate(p, { activate, start });
     ctx.added.add(p.id);
-    toast(activate ? t("Plan ajouté et activé") : t("Plan ajouté à tes plans (Biblio → Mes plans)"), 3000, { horns: true });
+    toast(activate ? t("Plan ajouté et activé") : t("Plan ajouté à tes plans (Plans → Mes plans)"), 3000, { horns: true });
     redraw();
     return true;
   } catch (err) {
@@ -114,7 +114,7 @@ function openPlanDetail(p, ctx, redraw) {
         </div>`).join("")}`).join("")}
     ${mine ? "" : `${startFieldHtml()}
       <label class="list-row" style="cursor:pointer; margin-top:12px;">
-        <span>${t("Activer ce plan (remplace le plan en cours, qui reste dans tes plans)")}</span>
+        <span>${t("Activer ce plan (à sa date de début, sans désactiver le plan en cours)")}</span>
         <input type="checkbox" id="pd-activate" style="width:auto;">
       </label>`}
     <div class="btn-row" style="margin-top:12px;">

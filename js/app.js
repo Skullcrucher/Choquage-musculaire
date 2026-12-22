@@ -2,31 +2,33 @@
 // POINT D'ENTRÉE — authentification puis routage entre onglets
 // ============================================================
 import { renderSeance } from "./workout.js";
-import { renderFeedTab } from "./feed.js";
 import { renderStats } from "./stats.js";
 import { renderBiblio } from "./library.js";
+import { renderPalmares } from "./palmares.js";
 import { renderReglages } from "./settings.js";
 import { initAuth, renderLoginGate, renderUnauthorizedGate, isAuthorized } from "./auth.js";
 import { t, translateStatic } from "./i18n.js";
 import { esc, DESKTOP_QUERY } from "./utils.js";
+import { applyAccent, loadAccentFromAccount } from "./theme.js";
+
+applyAccent();
 
 // Chaque écran affiche son propre gros titre : la barre du haut garde
 // toujours le nom de l'app.
+// Quatre onglets : Aujourd'hui (séance, objectifs du jour), Calendrier
+// (historique, stats, impression), Plans (muscu, cardio, alimentation,
+// exercices) et Palmarès (classement, amis, profil).
 const TABS = {
-  seance: { render: renderSeance },
-  progres: { render: renderStats },
-  feed: { render: renderFeedTab },
-  biblio: { render: renderBiblio },
-  musique: { render: renderMusique },
+  today: { render: renderSeance },
+  calendrier: { render: renderStats },
+  plans: { render: renderBiblio },
+  palmares: { render: renderPalmares },
   // Réglages : ouverts par la photo de profil (en haut à droite).
   reglages: { render: renderReglages }
 };
-
-// Onglet Musique (anciennement Feed → Son) : le mur des sons.
-async function renderMusique(container) {
-  container.innerHTML = `<h1 class="section-title">${t("Musique")}</h1><div id="music-body"></div>`;
-  await (await import("./music-wall.js")).renderMusicWall(container.querySelector("#music-body"));
-}
+// Anciens onglets (versions précédentes de l'app).
+const OLD_TABS = { seance: "today", progres: "calendrier", historique: "calendrier", stats: "calendrier", biblio: "plans", feed: "today", musique: "today", reglages: "today" };
+export const HOME_TAB = "today";
 
 // Photo de profil (ou initiale) en haut à droite : ouvre les Réglages.
 const topAvatar = document.getElementById("topbar-avatar");
@@ -65,25 +67,22 @@ desktopMq.addEventListener?.("change", applyLayout);
 
 const view = document.getElementById("view");
 const tabbar = document.getElementById("tabbar");
-let activeTab = localStorage.getItem("skullcrusher_last_tab") || "seance";
-// Anciens onglets Historique et Stats : réunis dans Progrès.
-if (activeTab === "historique" || activeTab === "stats") activeTab = "progres";
-if (activeTab === "reglages") activeTab = "seance";
-if (!TABS[activeTab]) activeTab = "seance";
+let activeTab = localStorage.getItem("skullcrusher_last_tab") || HOME_TAB;
+activeTab = OLD_TABS[activeTab] || activeTab;
+if (!TABS[activeTab]) activeTab = HOME_TAB;
 let renderToken = 0;
 let appReady = false; // connecté et autorisé : les onglets peuvent s'afficher
 
 // ---------- Bouton « retour » (Android) ----------
-// Le retour ferme d'abord la fenêtre ouverte (ou réduit le lecteur agrandi),
-// sinon ramène sur l'onglet Feed ; depuis le Feed, il quitte l'application.
+// Le retour ferme d'abord la fenêtre ouverte, sinon ramène sur l'onglet
+// Aujourd'hui ; depuis Aujourd'hui, il quitte l'application.
 //
 // Chrome sur Android ignore les entrées d'historique ajoutées sans action de
 // l'utilisateur : on utilise donc CloseWatcher, l'API prévue pour le bouton
 // retour (Chrome 120+). Une seule « veille » active à la fois, recréée après
 // chaque retour tant qu'il reste quelque chose à fermer. Sans CloseWatcher
 // (Firefox, Safari…), repli sur une entrée d'historique « garde ».
-const dockExpanded = () => { const d = document.getElementById("spotify-dock"); return !!d && !d.classList.contains("mini"); };
-const needsBackIntercept = () => activeTab !== "feed" || !!document.querySelector(".modal-backdrop") || dockExpanded();
+const needsBackIntercept = () => activeTab !== HOME_TAB || !!document.querySelector(".modal-backdrop");
 
 function handleBack() {
   const backdrop = [...document.querySelectorAll(".modal-backdrop")].pop();
@@ -92,8 +91,7 @@ function handleBack() {
     backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     return;
   }
-  if (dockExpanded()) { document.querySelector("#spotify-dock #sp-toggle")?.click(); return; }
-  if (activeTab !== "feed") switchTab("feed");
+  if (activeTab !== HOME_TAB) switchTab(HOME_TAB);
 }
 
 const hasCloseWatcher = typeof window.CloseWatcher === "function";
@@ -118,7 +116,7 @@ function syncBackHandling() {
     backGuard = true;
     history.pushState({ skullcrusher: "guard" }, "");
   } else if (!need && backGuard) {
-    // Sur le Feed sans fenêtre : la garde est retirée sans bruit pour que
+    // Sur Aujourd'hui sans fenêtre : la garde est retirée sans bruit pour que
     // le premier retour quitte l'app.
     backGuard = false;
     ignoreNextPop = true;
@@ -145,20 +143,64 @@ window.addEventListener("pageshow", (e) => {
 });
 window.addEventListener("sc:modal-open", () => setTimeout(syncBackHandling, 0));
 window.addEventListener("sc:modal-close", () => setTimeout(syncBackHandling, 0));
-window.addEventListener("sc:dock-change", () => setTimeout(syncBackHandling, 0));
 // Chaque appui de l'utilisateur donne l'occasion de (re)poser la veille avec
 // une « activation utilisateur », ce que Chrome exige pour la respecter.
 document.addEventListener("pointerdown", () => setTimeout(syncBackHandling, 0), true);
 
+// ---------- Transitions entre onglets ----------
+// L'écran quitté glisse et s'efface du côté opposé à l'onglet choisi ;
+// le nouveau arrive de l'autre côté. La pastille de la barre suit l'onglet.
+const TAB_ORDER = ["today", "calendrier", "plans", "palmares", "reglages"];
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const tabPill = document.getElementById("tab-pill");
+
+export function placeTabPill(animate = true) {
+  if (!tabPill || !tabbar) return;
+  const btn = tabbar.querySelector(`.tab-btn[data-tab="${activeTab}"]`);
+  if (!btn || !btn.offsetWidth) { tabPill.style.opacity = "0"; return; }
+  if (!animate) tabPill.style.transition = "none";
+  tabPill.style.opacity = "1";
+  tabPill.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
+  tabPill.style.width = `${btn.offsetWidth}px`;
+  tabPill.style.height = `${btn.offsetHeight}px`;
+  if (!animate) { void tabPill.offsetWidth; tabPill.style.transition = ""; }
+}
+window.addEventListener("resize", () => placeTabPill(false));
+desktopMq.addEventListener?.("change", () => setTimeout(() => placeTabPill(false), 50));
+
+function animateTabChange(from, to) {
+  if (!view || from === to || reduceMotion.matches || !view.children.length) return;
+  const dir = TAB_ORDER.indexOf(to) >= TAB_ORDER.indexOf(from) ? 1 : -1;
+  // Ancien écran : déplacé (pas copié) dans un calque qui s'efface.
+  const r = view.getBoundingClientRect();
+  const ghost = document.createElement("div");
+  ghost.className = "view view-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.cssText = `top:${r.top}px; left:${r.left}px; width:${r.width}px; height:${r.height}px;`;
+  const inner = document.createElement("div");
+  inner.style.transform = `translateY(${-view.scrollTop}px)`;
+  while (view.firstChild) inner.appendChild(view.firstChild);
+  ghost.appendChild(inner);
+  view.after(ghost);
+  ghost.style.setProperty("--dir", dir);
+  view.style.setProperty("--dir", dir);
+  view.classList.remove("view-enter"); void view.offsetWidth; view.classList.add("view-enter");
+  setTimeout(() => ghost.remove(), 420);
+  setTimeout(() => view.classList.remove("view-enter"), 560);
+}
+
 async function switchTab(tab) {
   // En quittant les Réglages : la photo de profil a peut-être changé.
   if (activeTab === "reglages" && tab !== "reglages") refreshTopAvatar();
+  const prevTab = activeTab;
   activeTab = tab;
+  if (appReady) animateTabChange(prevTab, tab);
   topAvatar?.classList.toggle("active", tab === "reglages");
   setTimeout(syncBackHandling, 0);
   const myToken = ++renderToken;
   localStorage.setItem("skullcrusher_last_tab", tab);
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  placeTabPill();
   view.innerHTML = `<div class="empty-state"><span class="num">···</span>${t("Chargement")}</div>`;
   view.scrollTop = 0; // #view est le conteneur qui défile (voir style.css)
   try {
@@ -166,7 +208,6 @@ async function switchTab(tab) {
       TABS[tab].render(view),
       new Promise((_, reject) => setTimeout(() => reject(new Error(t("Ça prend trop de temps à charger. Vérifie ta connexion, ou qu'aucun bloqueur de contenu ne bride ce site."))), 20000))
     ]);
-    if (myToken === renderToken) checkForgottenWorkout();
   } catch (e) {
     console.error(e);
     if (myToken === renderToken) {
@@ -219,6 +260,7 @@ initAuth((user) => {
     tabbar.style.display = "flex";
     if (!appStarted) {
       appStarted = true;
+      loadAccentFromAccount();
       switchTab(activeTab);
       refreshTopAvatar();
       // Administrateur : pastille des signalements en attente.
@@ -229,15 +271,17 @@ initAuth((user) => {
         const n = await (await import("./db.js")).applyExerciseMerges();
         if (n) c.invalidate("sets", "routines");
       }).catch(e => console.warn("[Skullcrusher] Fusion des doublons :", e));
-      // Conditions d'utilisation (avertissement santé) : accord une fois par compte.
-      // Réglage « à la salle » du profil (peut venir d'un autre appareil).
-      import("./presence.js").then(m => m.syncPresenceDefault()).catch(() => null);
-      // Nouvelle version publiée ? Proposée d'abord, puis les conditions.
+      // Nouvelle version publiée ? Proposée d'abord, puis les conditions
+      // d'utilisation (avertissement santé : accord une fois par compte).
       import("./update-check.js").then(m => m.checkForUpdate({ force: true })).catch(() => null)
-        .then(() => import("./terms.js")).then(m => m.ensureTermsAccepted(user)).catch(e => console.warn("[Skullcrusher] Conditions :", e))
-        // Puis inscription automatique aux défis (sauf si on s'en est retiré).
-        .then(() => import("./challenges.js")).then(m => m.autoJoinChallenges())
-        .catch(e => console.warn("[Skullcrusher] Défis :", e));
+        .then(() => import("./terms.js")).then(m => m.ensureTermsAccepted(user)).catch(e => console.warn("[Skullcrusher] Conditions :", e));
+      // Musique retirée de l'app : jeton et données Spotify effacés (une fois).
+      import("./db.js").then(async m => {
+        const p = await m.getPrivateData().catch(() => null);
+        if (p?.spotify_refresh_token || p?.spotify_client_id || p?.spotify_token_client_id) await m.purgeSpotifyData();
+      }).catch(e => console.warn("[Skullcrusher] Nettoyage Spotify :", e));
+      // Totaux d'objectifs (palmarès des amis), à jour à chaque ouverture.
+      setTimeout(() => import("./stamps.js").then(m => m.publishMyStamps(true)).catch(e => console.warn("[Skullcrusher] Palmarès :", e)), 5000);
       // Préférences synchronisées (temps de repos, exercices unilatéraux),
       // puis, une fois par jour, vitrine et progression du profil public
       // recalculées : les visiteurs voient des chiffres à jour.
@@ -251,13 +295,6 @@ initAuth((user) => {
           .then(() => { try { localStorage.setItem(key, today); } catch (_) {} })
           .catch(e => console.warn("[Skullcrusher] Profil public non mis à jour :", e)), 8000);
       });
-      // Retour de la page de connexion Spotify (?code=...), s'il y en a un.
-      if (/[?&](code|error)=/.test(location.search)) {
-        import("./spotify-connect.js")
-          .then(m => m.handleSpotifyRedirect())
-          .then(msg => { if (msg) import("./utils.js").then(u => u.toast(msg, 4000)); })
-          .catch(e => console.warn("[Skullcrusher] Retour Spotify :", e));
-      }
     }
     // si on revient d'une déconnexion suivie d'une reconnexion, on est déjà sur un onglet valide
   } else {
@@ -293,15 +330,4 @@ function resetPageScroll() {
 document.addEventListener("focusout", () => setTimeout(resetPageScroll, 60));
 window.visualViewport?.addEventListener("resize", () => setTimeout(resetPageScroll, 60));
 
-// Séance oubliée : bandeau discret après une longue inactivité (voir
-// workout-reminder.js), vérifié à chaque onglet, au retour dans l'app et
-// toutes les 5 minutes.
-function checkForgottenWorkout() {
-  if (!appStarted) return;
-  import("./workout-reminder.js").then(m => m.updateForgottenBanner(async () => {
-    if (activeTab !== "seance") await switchTab("seance");
-    document.getElementById("finish-workout")?.click();
-  })).catch(() => null);
-}
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForgottenWorkout(); });
-setInterval(checkForgottenWorkout, 5 * 60 * 1000);
+

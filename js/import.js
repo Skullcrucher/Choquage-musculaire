@@ -180,11 +180,11 @@ export async function importCsvFile(file, onProgress) {
   const { unparsedDates, headers, skippedFuture } = parsedCsv;
   // Fichier de plan (modèle Skullcrusher) envoyé dans l'import d'historique.
   if (headers.filter(h => PLAN_HEADERS.test(String(h).trim())).length >= 2 && !headers.includes("start_time")) {
-    throw new Error(t("Ce fichier est un plan d'entraînement, pas un historique de séances : importe-le dans Biblio → Mes plans → Importer un plan."));
+    throw new Error(t("Ce fichier est un plan d'entraînement, pas un historique de séances : importe-le dans Plans → Mes plans → Importer un plan."));
   }
   const { keep: rows, programme } = splitProgrammeWorkouts(parsedCsv.rows);
   if (rows.length === 0 && programme) {
-    throw new Error(t("Ce fichier ressemble à un programme (aucune charge notée sur des exercices à barre, haltères ou machine) : ce n'est pas un historique. Pour un programme, utilise Biblio → Mes plans → Importer un plan."));
+    throw new Error(t("Ce fichier ressemble à un programme (aucune charge notée sur des exercices à barre, haltères ou machine) : ce n'est pas un historique. Pour un programme, utilise Plans → Mes plans → Importer un plan."));
   }
   if (rows.length === 0) {
     if (!headers.includes("exercise_title") || !headers.includes("start_time")) {
@@ -193,7 +193,7 @@ export async function importCsvFile(file, onProgress) {
     if (unparsedDates.length) {
       throw new Error(t("Format de date non reconnu (ex. « {sample} »). Signale-le pour qu'on l'ajoute.", { sample: unparsedDates[0] }));
     }
-    if (skippedFuture) throw new Error(t("Ce fichier ne contient que des séances datées dans le futur : ce n'est pas un historique. Pour un programme, utilise Biblio → Importer un plan."));
+    if (skippedFuture) throw new Error(t("Ce fichier ne contient que des séances datées dans le futur : ce n'est pas un historique. Pour un programme, utilise Plans → Importer un plan."));
     throw new Error(t("Aucune ligne exploitable trouvée dans ce fichier."));
   }
   const stats = await importRows(rows, onProgress);

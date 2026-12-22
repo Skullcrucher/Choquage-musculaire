@@ -8,11 +8,9 @@ import { icon, segHtml } from "./icons.js";
 import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger, loadPct } from "./utils.js";
 import { getExercises, getRoutines, getWorkouts, getSetsForExercise, invalidate } from "./cache.js";
 import { openExerciseDetail } from "./exercise-detail.js";
-import { parseMusicLink, openSpotifyPlayer, providerName, providerIcon } from "./music.js";
 import { t, tn, locale } from "./i18n.js";
-import { presenceDefault, startPresence, stopPresence, touchPresence } from "./presence.js";
 import { exerciseTrend, trendBadgeHtml } from "./trend.js";
-import { armReminder, clearReminder } from "./workout-reminder.js";
+import { isCardio, setCardioMode, parseDuration, fmtDuration, solveCardio, hasCardioData } from "./cardio.js";
 
 let currentWorkout = null; // { id, title, start_time, exercises: [...] }
 let restTimerInterval = null;
@@ -127,10 +125,8 @@ function openWeekDetail(workouts, onChanged) {
 
 function saveLocalState() {
   if (!currentWorkout) return;
-  // Dernière action : sert au rappel de séance oubliée (workout-reminder.js).
   currentWorkout.last_activity = new Date().toISOString();
   localStorage.setItem(LS_STATE_KEY, JSON.stringify(currentWorkout));
-  armReminder(currentWorkout);
 }
 // « Je continue » sur le bandeau de rappel : même heure en mémoire.
 window.addEventListener("sc:workout-activity", () => { if (currentWorkout) currentWorkout.last_activity = new Date().toISOString(); });
@@ -147,7 +143,6 @@ export async function renderSeance(container) {
     if (!currentWorkout || currentWorkout.id !== activeId) {
       currentWorkout = loadLocalState() || { id: activeId, title: t("Séance"), start_time: new Date().toISOString(), exercises: [] };
     }
-    if (currentWorkout.presence === undefined) currentWorkout.presence = presenceDefault();
     renderActiveWorkout(container);
   } else {
     await renderStartScreen(container);
@@ -159,7 +154,7 @@ let planWeekOffset = 0; // semaine du plan affichée (0 = semaine en cours)
 
 // Écran Séance sans séance en cours : deux onglets, « Routines » (démarrer
 // une routine) et « Plan en cours » (séances de la semaine du plan actif).
-// Le suivi détaillé du plan est dans Progrès → Plan en cours ; routines
+// Le suivi détaillé du plan est dans Calendrier → Plan en cours ; routines
 // et plans se gèrent dans l'onglet Biblio.
 async function renderStartScreen(container) {
   const refreshAll = () => renderStartScreen(container);
@@ -177,28 +172,28 @@ async function renderStartScreen(container) {
   if (!["routine", "plan", "repmax"].includes(startMode)) startMode = planView?.sessions?.length ? "plan" : "routine";
   const weekCount = countThisWeek(workouts);
   container.innerHTML = `
-    <h1 class="section-title">${t("Séance")}</h1>
-    <div class="card-hero" id="week-hero" role="button" style="cursor:pointer;">
-      <div class="muted" style="margin-bottom:2px;">${t("Cette semaine")} ›</div>
-      <span class="num" style="font-size:56px; color:var(--amber); display:block; line-height:1;">${weekCount}</span>
-      <div class="muted">${weekCount > 1 ? t("séances bouclées") : t("séance bouclée")}</div>
-    </div>
-    <div id="xp-slot"></div>
+    <h1 class="section-title">${t("Aujourd'hui")}</h1>
+    <div id="today-goals"></div>
+    <button class="week-link" id="week-hero">${t("Cette semaine")} : <b>${weekCount}</b> ${weekCount > 1 ? t("séances bouclées") : t("séance bouclée")} ›</button>
     <div id="gift-inbox"></div>
     <div id="start-tabs">${segHtml([["plan", t("Plan en cours"), "plan"], ["routine", t("Séance libre"), "workouts"], ["repmax", t("Rep max"), "trophy"]], startMode, "data-smode")}</div>
     <div id="start-body"></div>
   `;
   container.querySelector("#week-hero").onclick = () => openWeekDetail(workouts, refreshAll);
-  import("./xp-ui.js").then(m => m.renderXpCard(container.querySelector("#xp-slot"))).catch(e => console.warn("[Skullcrusher] XP", e));
+  // Objectifs du jour : tampons salle / cardio / alimentation.
+  import("./stamps.js").then(m => m.renderTodayGoals(container.querySelector("#today-goals"))).catch(e => console.warn("[Skullcrusher] Objectifs du jour", e));
   cleanupAbandonedWorkouts(workouts).then(n => { if (n && container.isConnected && !currentWorkout) refreshAll(); });
   const body = container.querySelector("#start-body");
   import("./gifts.js").then(m => m.renderGiftInbox(container.querySelector("#gift-inbox"), refreshAll));
   const draw = () => {
     if (startMode === "repmax") return drawRepMaxTab(body);
     if (startMode === "plan") {
-      body.innerHTML = (planView?.html || `<p class="muted">${t("Plan indisponible.")}</p>`) +
-        `<button class="btn btn-secondary" id="manage-plans" style="margin-top:12px;">${icon("gear")}${t("Mes plans et programmes (Biblio)")}</button>`;
+      body.innerHTML = (planView?.html || (planView?.parallels?.length ? "" : `<p class="muted">${t("Plan indisponible.")}</p>`)) +
+        (planView?.parallels || []).map((v, k) => v.html ? `<div class="plan-par" data-par-box="${k}">${v.html}</div>` : "").join("") +
+        `<button class="btn btn-secondary" id="manage-plans" style="margin-top:12px;">${icon("gear")}${t("Mes plans et programmes")}</button>`;
       if (planView?.card?.bind) planView.card.bind(body, refreshAll);
+      // Cartes des plans en parallèle (décaler d'une semaine…), chacune dans sa section.
+      (planView?.parallels || []).forEach((v, k) => { const box = body.querySelector(`[data-par-box="${k}"]`); if (box && v.card?.bind) v.card.bind(box, refreshAll); });
       // ‹ › : semaines précédentes / suivantes du plan.
       body.querySelectorAll("[data-plan-week]").forEach(b => b.onclick = async () => {
         const step = +b.dataset.planWeek;
@@ -210,13 +205,19 @@ async function renderStartScreen(container) {
       });
       const replaceBtn = body.querySelector("#plan-replace-ex");
       if (replaceBtn) replaceBtn.onclick = async () => (await import("./plans.js")).openReplaceExercise(planView.plan, refreshAll);
-      body.querySelectorAll("[data-plan-session]").forEach(el => {
-        const s = planView.sessions[+el.dataset.planSession];
+      // Séances du plan principal, puis des plans suivis en parallèle.
+      const bindSession = (el, view, s) => {
         el.onclick = (e) => {
           if (s.done && !confirm(t("{routine} est déjà faite cette semaine. La refaire ?", { routine: s.routine.name }))) return;
-          if (planView.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
-          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: planView.plan.id, plan_week: planView.week, plan_goal: planView.goal || "", plan_adapt: planView.adapt || "", plan_shown_week: planView.shownWeek || planView.week });
+          if (view.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
+          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: view.plan.id, plan_week: view.week, plan_goal: view.goal || "", plan_adapt: view.adapt || "", plan_shown_week: view.shownWeek || view.week });
         };
+      };
+      body.querySelectorAll("[data-plan-session]").forEach(el => bindSession(el, planView, planView.sessions[+el.dataset.planSession]));
+      body.querySelectorAll("[data-par-session]").forEach(el => {
+        const [k, i] = el.dataset.parSession.split(":").map(Number);
+        const view = planView.parallels?.[k];
+        if (view?.sessions[i]) bindSession(el, view, view.sessions[i]);
       });
       body.querySelector("#manage-plans").onclick = async () => (await import("./library.js")).openBiblio("plans");
     } else {
@@ -234,7 +235,7 @@ async function renderStartScreen(container) {
           </div>
         `).join("")}
         ${routines.length === 0 ? `<p class="muted">${t("Pas encore de routine : crée-en une ou pioche dans Découvrir ci-dessous.")}</p>` : ""}
-        <button class="btn btn-secondary" id="manage-routines" style="margin-top:4px;">${icon("gear")}${t("Mes routines · Découvrir (Biblio)")}</button>`;
+        <button class="btn btn-secondary" id="manage-routines" style="margin-top:4px;">${icon("gear")}${t("Mes routines · Découvrir")}</button>`;
       body.querySelector("#start-empty").onclick = (e) => startWorkout(null, null, e.currentTarget);
       body.querySelectorAll("[data-start-routine]").forEach(el => {
         el.onclick = (e) => startWorkout(el.dataset.startRoutine, routines.find(r => r.id === el.dataset.startRoutine), e.currentTarget);
@@ -352,7 +353,7 @@ async function startRepMaxWorkout(method, exercises, triggerEl) {
     const refs = await Promise.all(exercises.map(async c => rmMod.referenceRm(c.name, await getSetsForExercise(c.name, { ignoreScope: true }).catch(() => []))));
     currentWorkout = {
       id, title, start_time: now.toISOString(), routine_id: null, rm_test: true, rm_method: method,
-      presence: presenceDefault(), playlist_url: "",
+
       exercises: exercises.map((c, i) => ({
         exercise_title: c.name, muscle_group: c.group || "Autre",
         reps_target: "", target_sets: 0, target_kg: null,
@@ -406,8 +407,6 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
       id, title, start_time: now.toISOString(), routine_id: routine?.id || null,
       plan_week: shownWeek || planInfo?.plan_week || null, plan_goal: planInfo?.plan_goal || "", // objectif de la semaine du plan
       plan_adapt: adapt, // séance adaptée à cet objectif (séries, reps, repos, charges)
-      presence: presenceDefault(), // statut « à la salle » visible par les amis
-      playlist_url: routine?.playlist_url || "",
       exercises: routineExercises.map((ex, i) => {
         const { last: lastSets, planner } = plans[i];
         const targetCount = ex.target_sets || 3;
@@ -415,6 +414,21 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
         // Charge : plan > progression acceptée > RM (Lombardi) > dernière séance.
         const kgAt = (j) => ex.adapted ? adaptedKg(ex, baseExercises[i], planner, lastSets, goal)
           : planner ? planner.kgAt(j, goal ?? lastSets[j]?.reps) : (ex.target_kg ?? lastSets[j]?.weight_kg ?? null);
+        // Cardio (distance / temps) : objectifs de la routine, sinon la dernière séance.
+        if (isCardio(ex.exercise_name)) {
+          const n = Number(ex.target_sets) || lastSets.length || 1;
+          const tgt = { distance_km: ex.target_distance_km || null, duration_seconds: ex.target_duration_min ? ex.target_duration_min * 60 : null, speed_kmh: ex.target_speed_kmh || null };
+          const hasTarget = tgt.distance_km || tgt.duration_seconds || tgt.speed_kmh;
+          return {
+            exercise_title: ex.exercise_name, muscle_group: ex.muscle_group || "Cardio", cardio: true,
+            reps_target: "", target_sets: n, target_kg: null, cue: ex.cue || "", unilateral: false,
+            rest_timer_seconds: restSecondsFor(ex.exercise_name, ex.rest_seconds),
+            sets: Array.from({ length: n }, (_, j) => {
+              const src = hasTarget ? tgt : { distance_km: lastSets[j]?.distance_km || null, duration_seconds: lastSets[j]?.duration_seconds || null, speed_kmh: lastSets[j]?.speed_kmh || null };
+              return { ...solveCardio({ id: null, set_index: j + 1, set_type: "normal", weight_kg: null, reps: null, ...src }), done: false };
+            })
+          };
+        }
         const sets = Array.from({ length: targetCount }, (_, j) => ({
           id: null, set_index: j + 1, set_type: defaultSetType(),
           // Charge calculée (RM, progression) : reps visées ; sinon celles de la dernière séance.
@@ -467,12 +481,8 @@ function renderActiveWorkout(container) {
     </div>
     <div class="workout-subline">
       <p class="muted" style="margin:0;">${t("Débutée à {time}", { time: fmtDateTime(currentWorkout.start_time) })}</p>
-      <button class="presence-toggle ${currentWorkout.presence !== false ? "on" : ""}" id="presence-toggle" title="${t("Tes amis voient dans le feed que tu es à la salle")}">
-        ${currentWorkout.presence !== false ? `<span class="live-dot"></span>${t("À la salle")}` : `👻 ${t("Invisible")}`}
-      </button>
     </div>
     ${currentWorkout.plan_goal ? `<div class="plan-goal workout-goal" id="workout-goal"></div>` : ""}
-    <div id="workout-music"></div>
     <div id="exercise-list"></div>
     <button class="btn btn-secondary btn-compact" id="add-exercise" style="margin-top:6px;">+ ${t("Ajouter un exercice")}</button>
     <div style="height:12px"></div>
@@ -483,7 +493,6 @@ function renderActiveWorkout(container) {
   `;
   startWorkoutClock(container.querySelector("#workout-clock span"));
   renderExerciseList(container.querySelector("#exercise-list"));
-  renderWorkoutMusic(container.querySelector("#workout-music"));
   // Objectif de la semaine du plan (hypertrophie, force…), rappelé en séance.
   const goalEl = container.querySelector("#workout-goal");
   if (goalEl) import("./plans.js").then(m => {
@@ -494,43 +503,13 @@ function renderActiveWorkout(container) {
   container.querySelector("#add-exercise").onclick = () => openAddExerciseModal();
   container.querySelector("#finish-workout").onclick = finishWorkout;
   container.querySelector("#cancel-workout").onclick = cancelWorkout;
-  container.querySelector("#presence-toggle").onclick = () => {
-    currentWorkout.presence = currentWorkout.presence === false;
-    saveLocalState();
-    if (currentWorkout.presence) startPresence(currentWorkout); else stopPresence();
-    toast(currentWorkout.presence ? t("Tes amis voient que tu es à la salle") : t("Invisible pour cette séance"));
-    renderActiveWorkout(container);
-  };
-  if (currentWorkout.presence !== false) startPresence(currentWorkout);
   resumeRestTimerIfAny();
 }
 
-// Playlist de la routine (ou, à défaut, playlist de salle du profil) :
-// un bouton pour la lancer dans Spotify pendant la séance.
-async function renderWorkoutMusic(el) {
-  if (!el || !currentWorkout) return;
-  let url = currentWorkout.playlist_url;
-  let label = t("Playlist de la routine");
-  if (!url) {
-    const profile = await db.getProfile(db.getCurrentUser()?.uid).catch(() => null);
-    url = profile?.music?.playlist_url || "";
-    label = t("Ma playlist de salle");
-  }
-  const link = parseMusicLink(url);
-  if (!link || !el.isConnected) return;
-  el.innerHTML = `
-    <div class="workout-music">
-      <span>🎧 ${esc(label)}</span>
-      <span style="display:flex; gap:6px;">
-        <button class="btn btn-sm btn-secondary" id="wm-listen" style="width:auto;">${t("Écouter ici")}</button>
-        <a class="btn btn-sm btn-primary" style="width:auto;" href="${link.url}" target="_blank" rel="noopener">${providerIcon(link)} ${t("Ouvrir {service}", { service: providerName(link) })}</a>
-      </span>
-    </div>`;
-  el.querySelector("#wm-listen").onclick = () => openSpotifyPlayer(link.url, label);
-}
-
 // Une série a-t-elle été saisie ou enregistrée (à confirmer avant suppression) ?
-const setHasData = (s) => !!s.id || s.weight_kg != null || s.reps != null;
+const setHasData = (s) => !!s.id || s.weight_kg != null || s.reps != null || hasCardioData(s);
+// Exercice de cardio en distance / temps (course, marche, rando, vélo…).
+const cardioOf = (ex) => ex.cardio ?? isCardio(ex.exercise_title);
 
 // Sauvegardes en cours par série (pas stockées dans l'état local sérialisé).
 const pendingSaves = new WeakMap();
@@ -612,17 +591,20 @@ function drawExerciseList(el) {
           ${ex.cue ? `<div class="ex-cue">🎯 ${esc(ex.cue)}</div>` : ""}
         </div>
         <div class="exercise-tools">
-          <button class="ex-tool uni-tool ${ex.unilateral ? "active" : ""}" data-uni="${exIdx}" title="${t("Unilatéral : reps par côté (bras ou jambe)")}" aria-pressed="${!!ex.unilateral}">G|D</button>
+          <button class="ex-tool cardio-tool ${cardioOf(ex) ? "active" : ""}" data-cardio="${exIdx}" title="${t("Cardio : distance, temps et vitesse au lieu de kg × reps")}" aria-pressed="${cardioOf(ex)}">🏃</button>
+          ${cardioOf(ex) ? "" : `<button class="ex-tool uni-tool ${ex.unilateral ? "active" : ""}" data-uni="${exIdx}" title="${t("Unilatéral : reps par côté (bras ou jambe)")}" aria-pressed="${!!ex.unilateral}">G|D</button>`}
           <button class="rest-chip" data-rest="${exIdx}" title="${t("Temps de repos")}">⏱ ${fmtRest(ex.rest_timer_seconds || 90)}</button>
           <button class="ex-tool" data-move-up="${exIdx}" title="${t("Monter")}" ${exIdx === 0 ? "disabled" : ""}>↑</button>
           <button class="ex-tool" data-move-down="${exIdx}" title="${t("Descendre")}" ${exIdx === count - 1 ? "disabled" : ""}>↓</button>
           <button class="ex-tool ex-tool-danger" data-remove-ex="${exIdx}" title="${t("Retirer l'exercice")}">✕</button>
         </div>
       </div>
-      <div class="set-header">
+      ${cardioOf(ex) ? `<div class="set-header cardio">
+        <div>#</div><div>km</div><div>${t("temps")}</div><div>km/h</div><div></div><div></div>
+      </div>` : `<div class="set-header">
         <div>#</div><div>${ex.unilateral ? t("kg/côté") : "kg"}</div><div>${ex.unilateral ? t("reps/côté") : t("reps")}</div><div>${t("type")}</div><div></div><div></div>
-      </div>
-      ${ex.sets.map((s, sIdx) => setRowHtml(s, exIdx, sIdx)).join("")}
+      </div>`}
+      ${ex.sets.map((s, sIdx) => cardioOf(ex) ? cardioRowHtml(s, exIdx, sIdx) : setRowHtml(s, exIdx, sIdx)).join("")}
       <button class="add-set-btn" data-add-set="${exIdx}">＋ ${t("Ajouter une série")}</button>
     </div>
   `).join("") || `<div class="empty-state"><span class="num">＋</span>${t("Ajoute un premier exercice pour commencer.")}</div>`;
@@ -637,6 +619,16 @@ function drawExerciseList(el) {
 
   el.querySelectorAll("[data-rest]").forEach(btn => {
     btn.onclick = () => openRestPicker(parseInt(btn.dataset.rest, 10));
+  });
+  el.querySelectorAll("[data-cardio]").forEach(btn => {
+    btn.onclick = () => {
+      const ex = currentWorkout.exercises[parseInt(btn.dataset.cardio, 10)];
+      ex.cardio = !cardioOf(ex);
+      setCardioMode(ex.exercise_title, ex.cardio); // mémorisé pour les prochaines séances
+      saveLocalState();
+      renderExerciseList(el);
+      toast(ex.cardio ? t("{exercise} : distance, temps et vitesse", { exercise: ex.exercise_title }) : t("{exercise} : kg × reps", { exercise: ex.exercise_title }));
+    };
   });
   el.querySelectorAll("[data-uni]").forEach(btn => {
     btn.onclick = () => toggleUnilateral(currentWorkout.exercises[parseInt(btn.dataset.uni, 10)], el);
@@ -667,7 +659,7 @@ function drawExerciseList(el) {
     btn.onclick = () => {
       const exIdx = parseInt(btn.dataset.addSet, 10);
       const ex = currentWorkout.exercises[exIdx];
-      ex.sets.push({ id: null, set_index: ex.sets.length + 1, set_type: defaultSetType(), weight_kg: null, reps: null, done: false });
+      ex.sets.push({ id: null, set_index: ex.sets.length + 1, set_type: cardioOf(ex) ? "normal" : defaultSetType(), weight_kg: null, reps: null, done: false });
       saveLocalState();
       renderExerciseList(el);
     };
@@ -685,17 +677,19 @@ function drawExerciseList(el) {
     const repsInput = row.querySelector(".input-reps");
     const badge = row.querySelector(".set-type-badge");
     const check = row.querySelector(".set-done-check");
+    const cardio = row.classList.contains("cardio");
 
     const doSave = async () => {
       // Série ou exercice supprimé entre-temps : rien à écrire.
       if (!currentWorkout || !currentWorkout.exercises.includes(ex) || !ex.sets.includes(set)) return;
       // Série vidée : si elle est déjà enregistrée, on enregistre le vide.
-      if (set.weight_kg == null && set.reps == null && !set.id) return;
+      if (set.weight_kg == null && set.reps == null && !hasCardioData(set) && !set.id) return;
       set.logged_at = set.logged_at || new Date().toISOString(); // durée réelle de séance (calories)
       const payload = {
         exercise_title: ex.exercise_title, set_index: set.set_index, set_type: set.set_type,
         weight_kg: set.weight_kg, reps: set.reps, unilateral: !!ex.unilateral, superset_id: null, exercise_notes: "",
-        distance_km: null, duration_seconds: null, rpe: set.rpe ?? null,
+        distance_km: set.distance_km ?? null, duration_seconds: set.duration_seconds ?? null, rpe: set.rpe ?? null,
+        ...(cardio ? { speed_kmh: set.speed_kmh ?? null, cardio: true } : {}),
         workout_start_time: currentWorkout.start_time, logged_at: set.logged_at,
         exercise_index: Math.max(0, currentWorkout.exercises.indexOf(ex)),
         ...(currentWorkout.rm_test ? { rm_test: true } : {}) // test REP MAX : hors stats
@@ -709,7 +703,6 @@ function drawExerciseList(el) {
         set.id = newId;
       }
       saveLocalState();
-      touchPresence();
     };
     // Une seule écriture à la fois par série : évite de créer deux fois la
     // même série si deux sauvegardes partent avant que la première ait un id.
@@ -720,7 +713,29 @@ function drawExerciseList(el) {
     };
     const persist = debounce(savePersist, 500);
 
-    kgInput.oninput = () => {
+    if (cardio) {
+      // Distance, temps, vitesse : la valeur manquante est calculée.
+      const kmIn = row.querySelector(".input-km"), timeIn = row.querySelector(".input-time"), spIn = row.querySelector(".input-speed");
+      const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return n > 0 ? n : null; };
+      const apply = (field, value, autoName) => {
+        set[field] = value;
+        if (set.cardio_auto === autoName) set.cardio_auto = null; // saisie à la main
+        // Une valeur calculée suit les deux autres.
+        // Les trois saisies à la main : on recalcule la vitesse (ou le temps si
+        // c'est la vitesse qu'on vient de changer).
+        if (!set.cardio_auto && set.distance_km > 0 && set.duration_seconds > 0 && set.speed_kmh > 0) set.cardio_auto = autoName === "speed" ? "time" : "speed";
+        if (set.cardio_auto) { if (set.cardio_auto === "speed") set.speed_kmh = null; if (set.cardio_auto === "time") set.duration_seconds = null; if (set.cardio_auto === "distance") set.distance_km = null; }
+        Object.assign(set, solveCardio(set));
+        set.touched = true;
+        kmIn.value = set.distance_km ?? ""; timeIn.value = set.duration_seconds ? fmtDuration(set.duration_seconds) : ""; spIn.value = set.speed_kmh ?? "";
+        [["distance", kmIn], ["time", timeIn], ["speed", spIn]].forEach(([n, inp]) => inp.classList.toggle("auto", set.cardio_auto === n));
+        persist();
+      };
+      kmIn.onchange = () => apply("distance_km", num(kmIn.value), "distance");
+      timeIn.onchange = () => apply("duration_seconds", parseDuration(timeIn.value), "time");
+      spIn.onchange = () => apply("speed_kmh", num(spIn.value), "speed");
+    }
+    if (kgInput) kgInput.oninput = () => {
       set.weight_kg = kgInput.value ? parseFloat(kgInput.value) : null;
       set.auto_kg = false;
       set.touched = true;
@@ -728,21 +743,21 @@ function drawExerciseList(el) {
       if (sIdx === 0) propagateFirstKg(el, exIdx, ex);
     };
     // Charge incohérente (faute de frappe) : vérifiée à la fin de la saisie.
-    kgInput.addEventListener("change", () => checkKgInput(ex, set, kgInput));
-    repsInput.oninput = () => { set.reps = repsInput.value ? parseInt(repsInput.value, 10) : null; set.touched = true; persist(); };
+    if (kgInput) kgInput.addEventListener("change", () => checkKgInput(ex, set, kgInput));
+    if (repsInput) repsInput.oninput = () => { set.reps = repsInput.value ? parseInt(repsInput.value, 10) : null; set.touched = true; persist(); };
 
     // Type de série : choix direct (normale, échauffement, dégressive, échec).
-    badge.onclick = () => showTypePicker(row, set, persist);
+    if (badge) badge.onclick = () => showTypePicker(row, set, persist);
 
     check.onclick = async () => {
       unlockAudio();
       set.done = !set.done;
       // Valeurs pré-remplies (depuis l'historique) jamais encore sauvegardées
       // (aucune saisie n'a déclenché persist) : on force l'écriture ici.
-      if (set.done && !set.id && (set.weight_kg != null || set.reps != null)) {
+      if (set.done && !set.id && (set.weight_kg != null || set.reps != null || hasCardioData(set))) {
         await savePersist();
       }
-      if (set.done && set.weight_kg != null && set.reps != null) {
+      if (set.done && set.weight_kg != null && set.reps != null && !cardio) {
         const next = nextSetInfo();
         startRestTimer(ex.rest_timer_seconds || 90, next ? `${next.exercise} · ${setLine(next)}` : t("Dernière série faite : termine la séance !"));
         if (askRpe() && set.set_type !== "warmup") showRpePicker(row, set, savePersist);
@@ -833,6 +848,21 @@ function propagateFirstKg(el, exIdx, ex) {
     if (input) input.value = kg ?? "";
   });
   saveLocalState();
+}
+
+// Ligne cardio : distance (km), temps total, vitesse (km/h).
+function cardioRowHtml(s, exIdx, sIdx) {
+  const a = s.cardio_auto;
+  return `
+    <div class="set-row cardio" data-ex="${exIdx}" data-set="${sIdx}">
+      <div class="set-index">${s.set_index}</div>
+      <input class="input-km ${a === "distance" ? "auto" : ""}" type="text" inputmode="decimal" placeholder="${s.target_km || "km"}" value="${s.distance_km ?? ""}">
+      <input class="input-time ${a === "time" ? "auto" : ""}" type="text" inputmode="numeric" placeholder="${s.target_time || t("mm:ss")}" value="${s.duration_seconds ? fmtDuration(s.duration_seconds) : ""}">
+      <input class="input-speed ${a === "speed" ? "auto" : ""}" type="text" inputmode="decimal" placeholder="${s.target_speed || "km/h"}" value="${s.speed_kmh ?? ""}">
+      <button class="set-done-check ${s.done ? "checked" : ""}">✓</button>
+      <button class="set-del" data-del-set="${exIdx}:${sIdx}" title="${t("Supprimer la série")}">✕</button>
+    </div>
+  `;
 }
 
 function setRowHtml(s, exIdx, sIdx) {
@@ -1062,7 +1092,9 @@ function addExerciseToWorkout(name, group, existing) {
     muscle_group: existing ? existing.muscle_group : group,
     rest_timer_seconds: restSecondsFor(finalName, existing?.rest_timer_seconds),
     unilateral: db.isUnilateral(finalName),
-    sets: [1, 2, 3].map(i => ({ id: null, set_index: i, set_type: defaultSetType(), weight_kg: null, reps: null, done: false }))
+    cardio: isCardio(finalName),
+    // Cardio : une seule série (distance / temps) ; sinon 3 séries.
+    sets: (isCardio(finalName) ? [1] : [1, 2, 3]).map(i => ({ id: null, set_index: i, set_type: isCardio(finalName) ? "normal" : defaultSetType(), weight_kg: null, reps: null, done: false }))
   };
   currentWorkout.exercises.push(ex);
   saveLocalState();
@@ -1078,7 +1110,9 @@ function addExerciseToWorkout(name, group, existing) {
     if (!lastSets.length || !untouched || !currentWorkout || !currentWorkout.exercises.includes(ex)) return;
     // Test REP MAX en cours : séries de la dernière séance telles quelles.
     const kgAt = (j, s) => planner && !currentWorkout.rm_test ? planner.kgAt(j, s.reps) : (s.weight_kg ?? null);
-    ex.sets = lastSets.map((s, i) => ({ id: null, set_index: i + 1, set_type: defaultSetType(), weight_kg: kgAt(i, s), reps: s.reps ?? null, done: false }));
+    ex.sets = cardioOf(ex)
+      ? lastSets.map((s, i) => ({ id: null, set_index: i + 1, set_type: "normal", weight_kg: null, reps: null, distance_km: s.distance_km || null, duration_seconds: s.duration_seconds || null, speed_kmh: s.speed_kmh || null, done: false }))
+      : lastSets.map((s, i) => ({ id: null, set_index: i + 1, set_type: defaultSetType(), weight_kg: kgAt(i, s), reps: s.reps ?? null, done: false }));
     saveLocalState();
     const list = document.getElementById("exercise-list");
     if (list) renderExerciseList(list);
@@ -1278,7 +1312,12 @@ async function finishWorkout() {
   }
   // Séries réellement faites : saisies ou validées. Une charge pré-remplie
   // depuis le plan ou l'historique, jamais touchée, ne compte pas.
-  const doneSet = (s) => (s.weight_kg != null || s.reps != null) && !!(s.id || s.done || s.touched) && !(s.reps == null && !s.done);
+  const doneSet = (s) => (hasCardioData(s) && !!(s.done || s.touched))
+    || ((s.weight_kg != null || s.reps != null) && !!(s.id || s.done || s.touched) && !(s.reps == null && !s.done));
+  // Cardio : distance et temps totaux de la séance.
+  const cardioSets = currentWorkout.exercises.flatMap(ex => ex.sets.filter(st => doneSet(st) && hasCardioData(st)));
+  const totalKm = Math.round(cardioSets.reduce((n, st) => n + (+st.distance_km || 0), 0) * 100) / 100;
+  const cardioSec = cardioSets.reduce((n, st) => n + (+st.duration_seconds || 0), 0);
   const loggedSets = currentWorkout.exercises.reduce((n, ex) => n + ex.sets.filter(doneSet).length, 0);
   const totalTonnage = Math.round(currentWorkout.exercises.reduce((sum, ex) =>
     sum + ex.sets.filter(doneSet).reduce((s, set) => s + (set.weight_kg || 0) * (set.reps || 0) * (ex.unilateral ? 2 : 1), 0), 0));
@@ -1291,8 +1330,7 @@ async function finishWorkout() {
   // Test REP MAX : pas d'écran de fin (records, partage, XP) ; on
   // enregistre les RM obtenues et on montre le bilan.
   if (currentWorkout.rm_test) return finishRepMaxWorkout({ loggedSets, totalTonnage, muscleSummary, lastSetAt, doneSet });
-  // Écran de fin : records, son du record, playlist, bande-son Spotify,
-  // amis présents, calories, partage.
+  // Écran de fin : records, progression, partenaires, calories, visibilité.
   const finishBtn = document.getElementById("finish-workout");
   if (finishBtn) { finishBtn.disabled = true; finishBtn.textContent = t("Calcul des records…"); }
   let extra;
@@ -1301,25 +1339,19 @@ async function finishWorkout() {
     extra = await openFinishDialog(currentWorkout, { sets: loggedSets, tonnage: totalTonnage, lastSetAt });
   } catch (e) {
     console.error("[Skullcrusher] Écran de fin de séance indisponible", e);
-    extra = { shared: loggedSets > 0 && confirm(t("Partager cette séance sur le feed ?")), records: [], record_song: null, soundtrack: null };
+    extra = { shared: false, friends_share: true, records: [] };
   }
   if (finishBtn) { finishBtn.disabled = false; finishBtn.textContent = t("Terminer la séance"); }
   if (!extra) return null; // retour à la séance
-  // XP avant la séance (pour afficher le gain et un éventuel nouveau niveau).
-  const xpMod = await import("./xp.js").catch(() => null);
-  // (sans cette séance, même si le cache en contient une ancienne version)
-  const finishingId = currentWorkout.id;
-  const xpBefore = xpMod ? xpMod.computeXp((await getWorkouts().catch(() => [])).filter(w => w.id !== finishingId)) : null;
   await db.updateWorkout(currentWorkout.id, {
     end_time: new Date().toISOString(),
     muscle_summary: muscleSummary,
     total_sets: loggedSets,
     total_tonnage: totalTonnage,
+    total_distance_km: totalKm || null, cardio_seconds: cardioSec || null,
     shared: loggedSets > 0 && extra.shared,
     friends_share: loggedSets > 0 && !!extra.friends_share,
     records: extra.records || [],
-    record_song: extra.record_song || null,
-    soundtrack: extra.soundtrack || null,
     partners: extra.partners || [],
     effort: extra.effort || null,
     watch_kcal: extra.watch_kcal || null,
@@ -1348,10 +1380,8 @@ async function finishWorkout() {
       await db.saveRoutine({ ...fresh, exercises }, fresh.id);
       invalidate("routines");
       toast(t("Routine « {routine} » mise à jour", { routine: fresh.name }));
-    } catch (e) { console.warn("[Skullcrusher] Routine non mise à jour :", e); toast(t("Routine non mise à jour, réessaie depuis Biblio")); }
+    } catch (e) { console.warn("[Skullcrusher] Routine non mise à jour :", e); toast(t("Routine non mise à jour, réessaie depuis Plans")); }
   }
-  stopPresence();
-  clearReminder();
   localStorage.removeItem(LS_KEY);
   localStorage.removeItem(LS_STATE_KEY);
   localStorage.removeItem(LS_REST_KEY);
@@ -1366,12 +1396,6 @@ async function finishWorkout() {
   // Met à jour les exercices phares / chiffres du profil public, en arrière-plan.
   import("./profile.js").then(m => m.refreshMyProfileHighlights()).catch(e => console.warn("[Skullcrusher] Profil public non mis à jour :", e));
   await renderSeance(document.getElementById("view"));
-  if (xpMod && xpBefore) {
-    try {
-      const xpAfter = xpMod.computeXp(await getWorkouts());
-      (await import("./xp-ui.js")).showXpGain(xpBefore, xpAfter, finished.id);
-    } catch (e) { console.warn("[Skullcrusher] XP", e); }
-  }
   return finished;
 }
 
@@ -1386,8 +1410,6 @@ async function finishRepMaxWorkout({ loggedSets, totalTonnage, muscleSummary, la
       total_tonnage: totalTonnage, shared: false, friends_share: false, records: [], last_set_at: lastSetAt
     });
     results = await rmMod.saveTestResults(currentWorkout, doneSet);
-    stopPresence();
-    clearReminder();
     localStorage.removeItem(LS_KEY);
     localStorage.removeItem(LS_STATE_KEY);
     localStorage.removeItem(LS_REST_KEY);
@@ -1441,8 +1463,6 @@ async function discardCurrentWorkout() {
   const id = currentWorkout.id;
   try { await db.deleteWorkout(id); }
   catch (e) { console.warn("[Skullcrusher] Suppression différée de la séance", id, e); queueWorkoutDelete(id); }
-  stopPresence();
-  clearReminder();
   localStorage.removeItem(LS_KEY);
   localStorage.removeItem(LS_STATE_KEY);
   localStorage.removeItem(LS_REST_KEY);

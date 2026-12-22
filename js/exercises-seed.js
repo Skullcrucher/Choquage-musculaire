@@ -89,7 +89,8 @@ export const EXERCISE_SEED = [
 
   ["Course à Pied", "Cardio"], ["Tapis de Course", "Cardio"], ["Vélo Elliptique", "Cardio"],
   ["Rameur", "Cardio"], ["Vélo Stationnaire", "Cardio"], ["Corde à Sauter", "Cardio"],
-  ["Stairmaster / Escalier", "Cardio"], ["Assault Bike", "Cardio"]
+  ["Stairmaster / Escalier", "Cardio"], ["Assault Bike", "Cardio"],
+  ["Marche", "Cardio"], ["Marche Rapide", "Cardio"], ["Randonnée", "Cardio"], ["Vélo (Extérieur)", "Cardio"], ["Natation", "Cardio"]
 ];
 
 // Origine d'un exercice de la bibliothèque : « app » (liste standard

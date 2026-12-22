@@ -5,10 +5,10 @@ import * as db from "./db.js";
 import { openModal, closeModal, fmtDateTime, fmtDuration, estimate1RM, toast, esc, attachAutocomplete, defaultSetType } from "./utils.js";
 import { getUser } from "./auth.js";
 import { invalidate, getWorkouts, getExercises, getRoutines } from "./cache.js";
-import { songBlockHtml, songHtml, bindSongLinks, spotifyEmbed, parseMusicLink, normalizePlaylistUrl, parseSongInput, SPOTIFY_ICON } from "./music.js";
 import { t } from "./i18n.js";
 import { getBody, workoutCalories, EFFORTS } from "./calories.js";
 import { guessMuscleGroup } from "./muscles.js";
+import { hasCardioData, cardioLine, pace } from "./cardio.js";
 
 // Type de série affiché (la valeur stockée reste "warmup", "dropset"...).
 // i18n-keys: "échauffement", "dégressive", "échec"
@@ -25,27 +25,6 @@ function recordsHtml(w) {
     const gain = one != null && Number.isFinite(Number(r.prev_one_rm)) ? Math.round((one - r.prev_one_rm) * 10) / 10 : null;
     return `<div>🏆 <b>${esc(r.exercise)}</b> — ${esc(r.kg)} kg × ${esc(r.reps)}${one != null ? ` <span class="muted">(1RM ${esc(one)} kg${gain != null ? `, +${esc(gain)} kg` : ""})</span>` : ""}</div>`;
   }).join("")}</div>`;
-}
-
-const hasMusic = (w) => !!(w.record_song || w.soundtrack?.playlist_url || (w.soundtrack?.tracks || []).length);
-
-// Onglet Musique : son du record, playlist (lecteur) et bande-son.
-function musicPaneHtml(w) {
-  const tracks = Array.isArray(w.soundtrack?.tracks) ? w.soundtrack.tracks : [];
-  const playlist = w.soundtrack?.playlist_url;
-  if (!hasMusic(w)) return `<p class="muted">${t("Pas de musique pour cette séance.")}</p>`;
-  return `
-    ${w.record_song ? `<div class="muted">🎵 ${t("Le son qui t'a porté")}${(w.records || []).length ? ` (${esc(w.records[0].exercise)})` : ""}</div>${songBlockHtml(w.record_song)}` : ""}
-    ${playlist ? `<div class="muted" style="margin-top:10px;">🎧 ${t("Playlist de la séance")}</div>${spotifyEmbed(playlist, 152)}` : ""}
-    ${tracks.length ? `<div class="muted" style="margin-top:10px;">🎶 ${t("Bande-son de la séance")}</div>
-      <ol class="soundtrack-list">${tracks.filter(tr => parseMusicLink(tr.url)).map(tr => `<li>${songHtml({ url: tr.url, source: "spotify" })}</li>`).join("")}</ol>` : ""}`;
-}
-
-// Texte du champ « son » pour un morceau enregistré.
-function songInputValue(song) {
-  if (!song) return "";
-  if (song.title) return song.artist ? `${song.title} - ${song.artist}` : song.title;
-  return song.url || "";
 }
 
 // Noms cliquables des amis cités dans la séance.
@@ -122,12 +101,7 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
     <p class="muted" id="partners-line" style="margin-top:-6px;${partners.length ? "" : " display:none;"}">🤝 ${t("Avec")} ${partnersHtml(partners, profiles, myUid)}</p>
     ${isOwner && caloriesHtml(workout, body) ? `<p class="muted" style="margin-top:-6px;">${caloriesHtml(workout, body)}</p>` : ""}
 
-    <div class="chip-row detail-tabs">
-      <div class="chip ${initialTab === "gym" ? "active" : ""}" data-dtab="gym">🏋️ ${t("Gym")}</div>
-      <div class="chip ${initialTab === "music" ? "active" : ""}" data-dtab="music">🎧 ${t("Musique")}${hasMusic(workout) ? " •" : ""}</div>
-    </div>
-
-    <div id="pane-gym" style="${initialTab === "gym" ? "" : "display:none;"}">
+    <div id="pane-gym">
       ${recordsHtml(workout)}
       ${Object.entries(byExercise).map(([name, exSets]) => `
         <div style="margin-bottom:12px;">
@@ -135,7 +109,9 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
           ${exSets.sort((a, b) => a.set_index - b.set_index).map((s, i) => `
             <div class="muted" style="display:flex; justify-content:space-between; padding:3px 0;">
               <span>${t("Série {n}", { n: i + 1 })} ${s.set_type !== "normal" ? "· " + esc(setTypeLabel(s.set_type)) : ""}${s.rpe ? ` · RPE ${esc(String(s.rpe).replace(".", ","))}` : ""}</span>
-              <span>${esc(s.weight_kg ?? "—")} kg × ${esc(s.reps ?? "—")}${s.unilateral ? ` ${t("/côté")}` : ""}${s.weight_kg && s.reps ? ` (1RM ${estimate1RM(s.weight_kg, s.reps)} kg)` : ""}</span>
+              <span>${hasCardioData(s) && s.weight_kg == null && s.reps == null
+                ? `🏃 ${esc(cardioLine(s))}${pace(s.distance_km, s.duration_seconds) ? ` · ${esc(pace(s.distance_km, s.duration_seconds))}` : ""}`
+                : `${esc(s.weight_kg ?? "—")} kg × ${esc(s.reps ?? "—")}${s.unilateral ? ` ${t("/côté")}` : ""}${s.weight_kg && s.reps ? ` (1RM ${estimate1RM(s.weight_kg, s.reps)} kg)` : ""}`}</span>
             </div>
           `).join("")}
         </div>
@@ -160,34 +136,14 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
         </div>
       ` : ""}
       ${isOwner ? `
-        <div class="muted" style="margin:10px 0 6px; font-size:13px;">${t("Partage de la séance")}</div>
+        <div class="muted" style="margin:10px 0 6px; font-size:13px;">${t("Visible par")}</div>
         <div class="chip-row" id="share-scope" style="margin:0;">
-          <div class="chip ${workout.shared ? "active" : ""}" data-scope="public">🌍 ${t("Communauté")}</div>
-          <div class="chip ${!workout.shared && workout.friends_share ? "active" : ""}" data-scope="friends">👥 ${t("Amis seulement")}</div>
-          <div class="chip ${!workout.shared && !workout.friends_share ? "active" : ""}" data-scope="private">🔒 ${t("Privée")}</div>
+          <div class="chip ${workout.shared || workout.friends_share ? "active" : ""}" data-scope="friends">👥 ${t("Mes amis")}</div>
+          <div class="chip ${!workout.shared && !workout.friends_share ? "active" : ""}" data-scope="private">🔒 ${t("Moi seul")}</div>
         </div>
       ` : ""}
     </div>
 
-    <div id="pane-music" style="${initialTab === "music" ? "" : "display:none;"}">
-      ${musicPaneHtml(workout)}
-      ${isOwner ? `
-        <div class="card" style="padding:12px; margin-top:12px;">
-          <label style="margin-top:0;">🎧 ${t("Playlist de la séance (facultatif)")}</label>
-          <input id="mu-playlist" value="${esc(workout.soundtrack?.playlist_url || "")}" placeholder="${t("Lien de playlist (Spotify, Apple Music, Deezer)")}" inputmode="url">
-          <label>🎵 ${t("Le son qui t'a porté")}</label>
-          <input id="mu-song" value="${esc(songInputValue(workout.record_song))}" placeholder="${t("Titre - Artiste, ou lien du morceau (Spotify, Apple Music, Deezer)")}">
-          ${(workout.soundtrack?.tracks || []).length ? `<p class="muted spotify-attrib" style="font-size:12px; margin:6px 0 0;">${SPOTIFY_ICON} ${t("La bande-son Spotify ({n} morceaux) est conservée.", { n: workout.soundtrack.tracks.length })}</p>` : ""}
-          <p id="mu-error" style="color:var(--red); min-height:1em; margin:4px 0;"></p>
-          <button class="btn btn-primary btn-sm" id="mu-save">${t("Enregistrer la musique")}</button>
-        </div>` : ""}
-    </div>
-
-    ${workout.shared || workout.friends_share || isPartner ? `
-      <div class="detail-comments">
-        <div class="card-title" style="margin:16px 0 8px;">💬 ${t("Commentaires")}</div>
-        <div id="detail-comments"></div>
-      </div>` : ""}
 
     <div class="btn-row" style="margin-top:12px;">
       <button class="btn btn-secondary" id="close-detail">${t("Fermer")}</button>
@@ -195,19 +151,11 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
     </div>
   `, (modalEl) => {
     modalEl.querySelector("#close-detail").onclick = closeModal;
-    const cmEl = modalEl.querySelector("#detail-comments");
-    if (cmEl) import("./comments.js").then(m => m.renderComments(cmEl, workout)).catch(e => console.warn("[Skullcrusher] Commentaires", e));
-    modalEl.querySelectorAll("[data-dtab]").forEach(chip => chip.onclick = () => {
-      modalEl.querySelectorAll("[data-dtab]").forEach(c => c.classList.toggle("active", c === chip));
-      modalEl.querySelector("#pane-gym").style.display = chip.dataset.dtab === "gym" ? "" : "none";
-      modalEl.querySelector("#pane-music").style.display = chip.dataset.dtab === "music" ? "" : "none";
-    });
     const bindProfiles = () => modalEl.querySelectorAll("[data-profile]").forEach(el => el.onclick = async () => {
       closeModal();
       (await import("./profile.js")).openProfile(el.dataset.profile);
     });
     bindProfiles();
-    bindSongLinks(modalEl);
     // Chaque exercice : fiche (historique, 1RM, graphique) au toucher, et
     // pour ses propres séances la tendance au moment de la séance.
     modalEl.querySelectorAll("[data-wd-ex]").forEach(el => el.onclick = async () => {
@@ -229,35 +177,6 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
     const editWorkoutBtn = modalEl.querySelector("#edit-workout");
     if (editWorkoutBtn) editWorkoutBtn.onclick = () => openWorkoutEditor(workout, sets, body, () => reopen("gym"), () => reopen("gym"));
 
-    const muSave = modalEl.querySelector("#mu-save");
-    if (muSave) muSave.onclick = async () => {
-      const err = modalEl.querySelector("#mu-error");
-      const rawPlaylist = modalEl.querySelector("#mu-playlist").value.trim();
-      const playlist = normalizePlaylistUrl(rawPlaylist);
-      if (rawPlaylist && !playlist) { err.textContent = t("Lien de playlist invalide : colle un lien Spotify, Apple Music ou Deezer."); return; }
-      const songInput = modalEl.querySelector("#mu-song").value.trim();
-      let song = workout.record_song || null;
-      if (songInput !== songInputValue(workout.record_song)) {
-        song = songInput ? parseSongInput(songInput) : null;
-        if (songInput && !song) { err.textContent = t("Morceau : écris « Titre - Artiste » ou colle le lien d'un titre (Spotify, Apple Music, Deezer)."); return; }
-        if (song && /[<>]/.test((song.title || "") + (song.artist || ""))) { err.textContent = t("Les caractères < et > ne sont pas autorisés."); return; }
-      }
-      const tracks = workout.soundtrack?.tracks || [];
-      muSave.disabled = true;
-      try {
-        await db.updateWorkout(workout.id, {
-          record_song: song,
-          soundtrack: playlist || tracks.length ? { playlist_url: playlist || "", tracks } : null
-        });
-        invalidate("workouts");
-        toast(t("Musique enregistrée"));
-        reopen("music");
-      } catch (e) {
-        console.error("[Skullcrusher] Musique de la séance", e);
-        err.textContent = t("Enregistrement impossible, réessaie.");
-        muSave.disabled = false;
-      }
-    };
 
     const editBtn = modalEl.querySelector("#edit-partners");
     if (editBtn) {
@@ -301,7 +220,7 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
     };
     const leaveBtn = modalEl.querySelector("#leave-workout");
     if (leaveBtn) leaveBtn.onclick = async () => {
-      if (!confirm(t("Te retirer de cette séance ? Tu ne la verras plus, sauf si elle est partagée sur le feed."))) return;
+      if (!confirm(t("Te retirer de cette séance ? Tu ne la verras plus."))) return;
       try {
         await db.leaveWorkout(workout.id);
         closeModal();
@@ -319,7 +238,7 @@ export async function openWorkoutDetail(workout, onDeleted, initialTab = "gym") 
         workout.friends_share = scope === "friends";
         invalidate("workouts");
         modalEl.querySelectorAll("#share-scope [data-scope]").forEach(c => c.classList.toggle("active", c === chip));
-        toast(scope === "public" ? t("Séance partagée avec la communauté") : scope === "friends" ? t("Séance partagée avec tes amis") : t("Séance privée"));
+        toast(scope === "friends" ? t("Séance visible par tes amis") : t("Séance privée"));
       } catch (err) {
         console.error("[Skullcrusher] Erreur partage séance", err);
         toast(t("Impossible de modifier le partage"));
@@ -354,7 +273,7 @@ async function openWorkoutEditor(workout, sets, body, onSaved, onCancel) {
   const groups = new Map();
   [...sets].sort(bySetOrder).forEach(s => {
     if (!groups.has(s.exercise_title)) { groups.set(s.exercise_title, []); order.push(s.exercise_title); }
-    groups.get(s.exercise_title).push({ id: s.id, set_type: s.set_type || "normal", weight_kg: s.weight_kg, reps: s.reps, unilateral: !!s.unilateral });
+    groups.get(s.exercise_title).push({ id: s.id, set_type: s.set_type || "normal", weight_kg: s.weight_kg, reps: s.reps, unilateral: !!s.unilateral, distance_km: s.distance_km ?? null, duration_seconds: s.duration_seconds ?? null });
   });
   const state = {
     title: workout.title || "",
@@ -478,7 +397,7 @@ async function openWorkoutEditor(workout, sets, body, onSaved, onCancel) {
       let totalSets = 0, tonnage = 0;
       const muscles = [];
       state.exercises.forEach(ex => ex.sets.forEach((st, j) => {
-        const logged = st.weight_kg != null || st.reps != null;
+        const logged = st.weight_kg != null || st.reps != null || hasCardioData(st);
         if (logged) {
           totalSets++; tonnage += (st.weight_kg || 0) * (st.reps || 0) * ((st.unilateral ?? db.isUnilateral(ex.name)) ? 2 : 1);
           const g = groupOf(ex.name);
@@ -532,7 +451,7 @@ async function exercisesFromWorkout(sets) {
   const order = [];
   const by = new Map();
   sets.forEach(s => {
-    if (s.weight_kg == null && s.reps == null) return;
+    if (s.weight_kg == null && s.reps == null && !hasCardioData(s)) return;
     if (!by.has(s.exercise_title)) { by.set(s.exercise_title, []); order.push(s.exercise_title); }
     by.get(s.exercise_title).push(s);
   });
@@ -544,6 +463,16 @@ async function exercisesFromWorkout(sets) {
     const lo = reps.length ? Math.min(...reps) : null, hi = reps.length ? Math.max(...reps) : null;
     const kgs = list.map(s => s.weight_kg).filter(k => k > 0);
     const known = library.find(e => e.name.toLowerCase() === name.toLowerCase());
+    // Cardio : objectifs distance / durée de la séance.
+    const cardioSets = all.filter(s => hasCardioData(s) && s.weight_kg == null && s.reps == null);
+    if (cardioSets.length) {
+      const best = cardioSets.reduce((b, s) => (+s.distance_km || 0) > (+b.distance_km || 0) ? s : b, cardioSets[0]);
+      return {
+        exercise_name: name, target_sets: cardioSets.length, reps_target: "",
+        target_distance_km: best.distance_km || null, target_duration_min: best.duration_seconds ? Math.round(best.duration_seconds / 6) / 10 : null,
+        rest_seconds: db.restPrefFor(name) || 60, muscle_group: known?.muscle_group || "Cardio"
+      };
+    }
     return {
       exercise_name: name,
       target_sets: list.length,

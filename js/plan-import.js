@@ -360,7 +360,7 @@ export async function openPlanImport(onDone) {
       <input type="checkbox" id="plan-replace" style="width:auto;">
     </label>
     <label class="list-row" id="plan-activate-row" style="cursor:pointer; display:none;">
-      <span>${active ? t("Activer ce plan (remplace le plan en cours, qui reste dans tes plans)") : t("Activer ce plan")}</span>
+      <span>${active ? t("Activer ce plan (à sa date de début, sans désactiver le plan en cours)") : t("Activer ce plan")}</span>
       <input type="checkbox" id="plan-activate" ${active ? "" : "checked"} style="width:auto;">
     </label>
     <div class="btn-row" style="margin-top:10px;">
@@ -466,8 +466,7 @@ export async function openPlanImport(onDone) {
             ...r,
             description: r.description || existing?.description || "",
             level: r.level || existing?.level || "",
-            goal: r.goal || existing?.goal || "",
-            playlist_url: existing?.playlist_url || ""
+            goal: r.goal || existing?.goal || ""
           }, existing?.id || null);
         }
         invalidate("routines");

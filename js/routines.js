@@ -2,20 +2,20 @@
 // ROUTINES — mes routines (création, partage) + Découvrir
 // ============================================================
 import * as db from "./db.js";
+import { isCardio, cardioTargetLine, parseDuration } from "./cardio.js";
 import { icon, segHtml } from "./icons.js";
 import { toast, openModal, closeModal, attachAutocomplete, esc, confirmDanger, bindFolds, isDesktop } from "./utils.js";
 import { getExercises, getRoutines, invalidate } from "./cache.js";
 import { renderDiscover } from "./routine-discover.js";
 import { guessMuscleGroup } from "./muscles.js";
-import { normalizePlaylistUrl } from "./music.js";
 import { t, tn } from "./i18n.js";
 
-let routinesMode = "mine"; // "mine" | "discover" | "plans"
+let routinesMode = "plans"; // "plans" | "mine" | "food" | "discover"
 export function setRoutinesMode(mode) { routinesMode = mode; }
 
 export async function renderRoutines(container) {
   container.innerHTML = `
-    ${segHtml([["mine", t("Mes routines"), "routines"], ["plans", t("Mes plans"), "plan"], ["discover", t("Découvrir"), "discover"]], routinesMode, "data-rmode")}
+    ${segHtml([["plans", t("Mes plans"), "plan"], ["mine", t("Routines"), "routines"], ["food", t("Alimentation"), "flame"], ["discover", t("Découvrir"), "discover"]], routinesMode, "data-rmode")}
     <div id="routines-content"><div class="empty-state"><span class="num">···</span>${t("Chargement")}</div></div>
   `;
   container.querySelectorAll("[data-rmode]").forEach(chip => {
@@ -33,6 +33,7 @@ async function drawRoutines(container) {
   if (!content) return;
   if (routinesMode === "discover") await renderDiscover(content, () => renderMyRoutines(content));
   else if (routinesMode === "plans") await (await import("./plans.js")).renderPlans(content);
+  else if (routinesMode === "food") await (await import("./nutrition.js")).renderNutritionPrograms(content);
   else await renderMyRoutines(content);
 }
 
@@ -76,11 +77,8 @@ async function renderMyRoutines(content) {
         <div class="fold-body">
           ${r.source?.owner_name ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">${t("Ajoutée depuis la routine de {name}", { name: esc(r.source.owner_name) })}</div>` : ""}
           ${r.description ? `<div class="muted" style="font-size:13px; margin-bottom:8px;">${esc(r.description)}</div>` : ""}
-          ${exs.map(e => `<div class="fold-ex"><span>${esc(e.exercise_name)}</span><span>${esc(e.target_sets || "")}${e.reps_target ? ` × ${esc(e.reps_target)}` : ""}${e.target_kg != null ? ` · ${esc(e.target_kg)} kg` : ""}</span></div>`).join("")}
-          ${r.vote_count || r.playlist_url ? `<div class="chip-row" style="margin:10px 0 0;">
-            ${r.vote_count ? `<span class="feed-muscle-badge">👍 ${r.vote_count}</span>` : ""}
-            ${r.playlist_url ? `<span class="routine-badge">🎧 ${t("playlist")}</span>` : ""}
-          </div>` : ""}
+          ${exs.map(e => `<div class="fold-ex"><span>${esc(e.exercise_name)}</span><span>${isCardio(e.exercise_name) ? `🏃 ${esc(cardioTargetLine(e) || "")}` : `${esc(e.target_sets || "")}${e.reps_target ? ` × ${esc(e.reps_target)}` : ""}${e.target_kg != null ? ` · ${esc(e.target_kg)} kg` : ""}`}</span></div>`).join("")}
+          ${r.vote_count ? `<div class="chip-row" style="margin:10px 0 0;"><span class="feed-muscle-badge">👍 ${r.vote_count}</span></div>` : ""}
           <div class="btn-row btn-row-wrap" style="margin-top:12px;">
             <button class="btn btn-sm btn-secondary" data-edit="${esc(r.id)}">${t("Modifier")}</button>
             <button class="btn btn-sm btn-secondary" data-share="${esc(r.id)}">${t("Partager")}</button>
@@ -179,7 +177,7 @@ async function openShareModal(routine, onDone) {
       const picks = modalEl.querySelector("#friend-picks");
       if (visibility !== "friends") { picks.innerHTML = ""; return; }
       picks.innerHTML = friends.length === 0
-        ? `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Feed → Amis.")}</p>`
+        ? `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Palmarès → Mes amis.")}</p>`
         : friends.map(f => `
           <label class="list-row" style="cursor:pointer;">
             <span class="list-row-title">${esc(profiles[f.other_uid]?.display_name || t("Utilisateur"))}</span>
@@ -222,7 +220,6 @@ export async function openRoutineEditor(routine, onSaved, opts = {}) {
     description: routine?.description || "",
     level: routine?.level || "",
     goal: routine?.goal || "",
-    playlist_url: routine?.playlist_url || "",
     exercises: routine ? JSON.parse(JSON.stringify(routine.exercises || [])) : []
   };
   const options = (map, current) => `<option value="">—</option>` +
@@ -240,8 +237,6 @@ export async function openRoutineEditor(routine, onSaved, opts = {}) {
       <div><label>${t("Niveau")}</label><select id="r-level">${options(db.ROUTINE_LEVELS, state.level)}</select></div>
       <div><label>${t("Objectif")}</label><select id="r-goal">${options(db.ROUTINE_GOALS, state.goal)}</select></div>
     </div>
-    <label>🎧 ${t("Playlist Spotify de la routine (facultatif)")}</label>
-    <input id="r-playlist" value="${esc(state.playlist_url)}" placeholder="${t("Lien de playlist (Spotify, Apple Music, Deezer)")}" inputmode="url">
     <div id="r-exercises" style="margin-top:14px;"></div>
     <button class="btn btn-secondary btn-sm" id="r-add-ex" style="margin-top:6px;">+ ${desktop ? t("Ligne vide") : t("Ajouter un exercice")}</button>
     ${desktop ? `</div>
@@ -270,9 +265,6 @@ export async function openRoutineEditor(routine, onSaved, opts = {}) {
       state.description = modalEl.querySelector("#r-desc").value.trim();
       state.level = modalEl.querySelector("#r-level").value;
       state.goal = modalEl.querySelector("#r-goal").value;
-      const rawPlaylist = modalEl.querySelector("#r-playlist").value.trim();
-      state.playlist_url = normalizePlaylistUrl(rawPlaylist);
-      if (rawPlaylist && !state.playlist_url) { toast(t("Lien de playlist invalide : colle un lien Spotify, Apple Music ou Deezer.")); return; }
       if (!state.name) { toast(t("Donne un nom à la routine")); return; }
       if (/[<>]/.test(state.name + state.description)) { toast(t("Les caractères < et > ne sont pas autorisés.")); return; }
       state.exercises = state.exercises.filter(e => e.exercise_name.trim());
@@ -323,7 +315,9 @@ function bindLibraryPanel(modalEl, state, exercises) {
       || `<p class="muted" style="font-size:13px; padding:8px;">${t("Aucun exercice trouvé.")}</p>`;
     list.querySelectorAll("[data-lib]").forEach(b => b.onclick = () => {
       const ex = exercises.find(x => x.name === b.dataset.lib);
-      state.exercises.push({ exercise_name: ex.name, target_sets: 3, reps_target: "8-10", rest_seconds: 90, muscle_group: ex.muscle_group || "Autre" });
+      state.exercises.push(isCardio(ex.name)
+        ? { exercise_name: ex.name, target_sets: 1, reps_target: "", rest_seconds: 60, muscle_group: ex.muscle_group || "Cardio" }
+        : { exercise_name: ex.name, target_sets: 3, reps_target: "8-10", rest_seconds: 90, muscle_group: ex.muscle_group || "Autre" });
       renderExerciseRows(modalEl, state, exercises);
       draw();
     });
@@ -331,6 +325,16 @@ function bindLibraryPanel(modalEl, state, exercises) {
   search.oninput = draw;
   modalEl._redrawLibrary = draw;
   drawChips(); draw();
+}
+
+// Champs d'objectif cardio d'un exercice de routine.
+function cardioInputs(ex, i, which) {
+  const f = {
+    km: `<input class="r-ex-km re-num" data-i="${i}" type="text" inputmode="decimal" value="${esc(ex.target_distance_km ?? "")}" placeholder="km">`,
+    min: `<input class="r-ex-min re-num" data-i="${i}" type="text" inputmode="numeric" value="${esc(ex.target_duration_min ?? "")}" placeholder="min">`,
+    kmh: `<input class="r-ex-kmh re-num" data-i="${i}" type="text" inputmode="decimal" value="${esc(ex.target_speed_kmh ?? "")}" placeholder="km/h">`
+  };
+  return which.map(k => f[k]).join("");
 }
 
 function renderExerciseRows(modalEl, state, exercises) {
@@ -342,24 +346,29 @@ function renderExerciseRows(modalEl, state, exercises) {
         <thead><tr><th>${t("Exercice")}</th><th>${t("Séries")}</th><th>${t("Reps cible")}</th><th>${t("Repos (s)")}</th><th>${t("Charge (kg)")}</th><th></th></tr></thead>
         <tbody>${state.exercises.map((ex, i) => `
           <tr class="re-row">
-            <td style="position:relative;"><input class="r-ex-name" data-i="${i}" value="${esc(ex.exercise_name)}" placeholder="${t("Nom de l'exercice")}"></td>
+            <td style="position:relative;"><input class="r-ex-name" data-i="${i}" data-cardio="${isCardio(ex.exercise_name) ? 1 : 0}" value="${esc(ex.exercise_name)}" placeholder="${t("Nom de l'exercice")}"></td>
             <td><input class="r-ex-sets re-num" data-i="${i}" type="number" value="${esc(ex.target_sets)}"></td>
-            <td><input class="r-ex-reps re-reps" data-i="${i}" value="${esc(ex.reps_target)}" placeholder="8-10"></td>
+            <td>${isCardio(ex.exercise_name) ? `<div class="re-cardio">${cardioInputs(ex, i, ["km", "min"])}</div>` : `<input class="r-ex-reps re-reps" data-i="${i}" value="${esc(ex.reps_target)}" placeholder="8-10">`}</td>
             <td><input class="r-ex-rest re-num" data-i="${i}" type="number" value="${esc(ex.rest_seconds)}"></td>
-            <td><input class="r-ex-kg re-num" data-i="${i}" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(ex.target_kg ?? "")}" placeholder="—"></td>
+            <td>${isCardio(ex.exercise_name) ? cardioInputs(ex, i, ["kmh"]) : `<input class="r-ex-kg re-num" data-i="${i}" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(ex.target_kg ?? "")}" placeholder="—">`}</td>
             <td class="re-actions">${moveBtns(i)}<button type="button" class="re-del" data-remove="${i}" title="${t("Retirer")}">✕</button></td>
           </tr>`).join("")}</tbody>
       </table>` : `<div class="re-empty">${t("Aucun exercice : clique dans la bibliothèque à droite pour en ajouter.")}</div>`;
   } else {
     wrap.innerHTML = state.exercises.map((ex, i) => `
     <div class="card" style="padding:12px; margin-bottom:8px;">
-      <div style="position:relative;"><input class="r-ex-name" data-i="${i}" value="${esc(ex.exercise_name)}" placeholder="${t("Nom de l'exercice")}"></div>
+      <div style="position:relative;"><input class="r-ex-name" data-i="${i}" data-cardio="${isCardio(ex.exercise_name) ? 1 : 0}" value="${esc(ex.exercise_name)}" placeholder="${t("Nom de l'exercice")}"></div>
       <div class="field-row" style="margin-top:8px;">
         <div><label>${t("Séries")}</label><input class="r-ex-sets" data-i="${i}" type="number" value="${esc(ex.target_sets)}"></div>
+        ${isCardio(ex.exercise_name) ? `
+        <div><label>${t("Distance (km)")}</label>${cardioInputs(ex, i, ["km"])}</div>
+        <div><label>${t("Durée (min)")}</label>${cardioInputs(ex, i, ["min"])}</div>
+        <div><label>${t("Vitesse (km/h)")}</label>${cardioInputs(ex, i, ["kmh"])}</div>` : `
         <div><label>${t("Reps cible")}</label><input class="r-ex-reps" data-i="${i}" value="${esc(ex.reps_target)}" placeholder="8-10"></div>
         <div><label>${t("Repos (s)")}</label><input class="r-ex-rest" data-i="${i}" type="number" value="${esc(ex.rest_seconds)}"></div>
-        <div><label>${t("Charge (kg)")}</label><input class="r-ex-kg" data-i="${i}" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(ex.target_kg ?? "")}" placeholder="—"></div>
+        <div><label>${t("Charge (kg)")}</label><input class="r-ex-kg" data-i="${i}" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(ex.target_kg ?? "")}" placeholder="—"></div>`}
       </div>
+      ${isCardio(ex.exercise_name) ? `<p class="muted" style="font-size:12px; margin:6px 0 0;">🏃 ${t("Cardio : objectif en distance, durée ou vitesse (une ou plusieurs valeurs, toutes facultatives).")}</p>` : ""}
       <div class="re-actions" style="display:flex; gap:6px; margin-top:8px; align-items:center;">
         ${moveBtns(i)}
         <button class="btn btn-sm btn-danger" data-remove="${i}" style="width:auto; margin-left:auto;">${t("Retirer")}</button>
@@ -388,7 +397,17 @@ function renderExerciseRows(modalEl, state, exercises) {
       state.exercises[inp.dataset.i].muscle_group = ex?.muscle_group || "Autre";
     };
   });
-  wrap.querySelectorAll(".r-ex-sets").forEach(inp => inp.oninput = () => state.exercises[inp.dataset.i].target_sets = parseInt(inp.value, 10) || 3);
+  wrap.querySelectorAll(".r-ex-sets").forEach(inp => inp.oninput = () => state.exercises[inp.dataset.i].target_sets = parseInt(inp.value, 10) || (isCardio(state.exercises[inp.dataset.i].exercise_name) ? 1 : 3));
+  // Cardio : objectifs distance / durée / vitesse (facultatifs).
+  const pos = (v) => { const n = parseFloat(String(v).replace(",", ".")); return n > 0 ? n : null; };
+  wrap.querySelectorAll(".r-ex-km").forEach(inp => inp.oninput = () => { state.exercises[inp.dataset.i].target_distance_km = pos(inp.value); });
+  wrap.querySelectorAll(".r-ex-min").forEach(inp => inp.oninput = () => { const s = parseDuration(inp.value); state.exercises[inp.dataset.i].target_duration_min = s ? Math.round(s / 6) / 10 : null; });
+  wrap.querySelectorAll(".r-ex-kmh").forEach(inp => inp.oninput = () => { state.exercises[inp.dataset.i].target_speed_kmh = pos(inp.value); });
+  // Nom changé : un exercice qui devient (ou n'est plus) du cardio change de champs.
+  wrap.querySelectorAll(".r-ex-name").forEach(inp => inp.addEventListener("change", () => {
+    const ex = state.exercises[inp.dataset.i];
+    if (ex && isCardio(ex.exercise_name) !== (inp.dataset.cardio === "1")) renderExerciseRows(modalEl, state, exercises);
+  }));
   wrap.querySelectorAll(".r-ex-reps").forEach(inp => inp.oninput = () => state.exercises[inp.dataset.i].reps_target = inp.value);
   wrap.querySelectorAll(".r-ex-rest").forEach(inp => inp.oninput = () => state.exercises[inp.dataset.i].rest_seconds = parseInt(inp.value, 10) || 90);
   wrap.querySelectorAll(".r-ex-kg").forEach(inp => inp.oninput = () => {

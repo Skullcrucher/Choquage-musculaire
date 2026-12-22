@@ -13,6 +13,7 @@ import { t, tn, locale } from "./i18n.js";
 let viewMonth = new Date();
 let workoutsCache = [];
 let selectedDay = null;
+let stampsMod = null, nutritionCache = null; // tampons salle / cardio / alimentation
 
 // Initiales des jours dans la langue de l'app, dans l'ordre de la semaine
 // choisi (lundi ou dimanche en premier). 2024-01-01 était un lundi.
@@ -20,27 +21,29 @@ const dowInitials = () => weekDows().map(dow => new Date(2024, 0, dow).toLocaleD
 
 // Séances à venir du plan actif (jour "AAAA-MM-JJ" → nom de la routine),
 // affichées d'une autre couleur dans le calendrier.
-let planCtx = null; // { plan, routines, planWeek, dayStr }
+let planCtx = null; // { state, routines, planWeek, planAt, dayStr } — plans programmés
 async function loadPlanCtx() {
   try {
     const plansMod = await import("./plans.js");
-    const { plans, active } = await plansMod.getPlans();
-    const plan = plans.find(p => p.id === active);
-    planCtx = plan ? { plan, routines: await getRoutines(), planWeek: plansMod.planWeek, dayStr: plansMod.dayStr } : null;
+    const state = await plansMod.getPlans();
+    planCtx = state.activeIds?.length ? { state, routines: await getRoutines(), planWeek: plansMod.planWeek, planAt: plansMod.planAt, plansAt: plansMod.plansAt, dayStr: plansMod.dayStr } : null;
   } catch (e) { console.warn("[Skullcrusher] Plan (calendrier)", e); planCtx = null; }
 }
 function plannedDays(year, month) {
   const out = new Map();
   if (!planCtx) return out;
-  const { plan, routines, planWeek, dayStr } = planCtx;
+  const { state, routines, planWeek, plansAt, dayStr } = planCtx;
   const todayKey = dayStr(new Date());
   const last = new Date(year, month + 1, 0);
   for (let d = startOfWeek(new Date(year, month, 1)); d <= last; d.setDate(d.getDate() + 7)) {
     const lastDayOfWeek = new Date(d); lastDayOfWeek.setDate(d.getDate() + 6);
     if (dayStr(lastDayOfWeek) < todayKey) continue; // semaine passée
-    planWeek(plan, new Date(d), routines, workoutsCache).cells.forEach(c => {
+    // Plan programmé qui couvre cette semaine (plusieurs plans à la suite).
+    const mid = new Date(d); mid.setDate(d.getDate() + 3);
+    const list = plansAt(state, mid);
+    (list.length ? list : plansAt(state, new Date(d))).forEach(plan => planWeek(plan, new Date(d), routines, workoutsCache).cells.forEach(c => {
       if (c.routine && !c.done && dayStr(c.date) >= todayKey && c.date.getMonth() === month) out.set(c.date.getDate(), out.has(c.date.getDate()) ? `${out.get(c.date.getDate())} + ${c.routine.name}` : c.routine.name);
-    });
+    }));
   }
   return out;
 }
@@ -50,6 +53,8 @@ let histContainer = null, histEmbedded = false;
 export async function renderHistorique(container, { embedded = false } = {}) {
   histContainer = container; histEmbedded = embedded;
   [workoutsCache] = await Promise.all([getWorkouts(), loadPlanCtx(),
+    import("./stamps.js").then(m => { stampsMod = m; }).catch(() => null),
+    import("./nutrition.js").then(m => m.getNutrition(true)).then(n => { nutritionCache = n; }).catch(() => null),
     db.getPrivateData().then(p => { keptGhosts = new Set(p?.ghost_kept_ids || []); }).catch(() => {})]);
   container.innerHTML = `
     ${embedded ? "" : `<h1 class="section-title">${t("Historique")}</h1>`}
@@ -126,7 +131,7 @@ function renderMine(content) {
         <button class="btn btn-sm btn-secondary" id="next-month">→</button>
       </div>
       <div class="cal-grid" id="cal-grid"></div>
-      <div class="cal-legend" id="cal-legend" hidden><span><i class="cal-dot done"></i>${t("faite")}</span><span><i class="cal-dot planned"></i>${t("à venir (plan)")}</span></div>
+      <div class="cal-legend" id="cal-legend"><span><i class="cal-dot planned"></i>${t("à venir (plan)")}</span><span><i class="s-gym"></i>${t("Salle")}</span><span><i class="s-cardio"></i>${t("Cardio")}</span><span><i class="s-food"></i>${t("Alimentation")}</span></div>
       <button class="btn btn-secondary btn-sm" id="print-month" style="margin-top:10px;">🖨️ ${t("Calendrier à imprimer (A3, avec mes amis)")}</button>
     </div>
     <h3 class="muted" style="margin:18px 0 6px;" id="list-label">${t("Séances récentes")}</h3>
@@ -162,17 +167,19 @@ function renderCalendar(container) {
   );
 
   const planned = plannedDays(year, month);
+  // Tampons du mois (objectifs remplis).
+  const stamps = stampsMod ? stampsMod.stampsByDay(workoutsCache, nutritionCache, new Date(year, month, 1), new Date(year, month + 1, 1)) : new Map();
+  const dk = (day) => `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   const isToday = (day) => now.getFullYear() === year && now.getMonth() === month && now.getDate() === day;
   let html = dowInitials().map(d => `<div class="cal-dow">${d}</div>`).join("");
   for (let i = 0; i < firstDow; i++) html += `<div class="cal-day empty"></div>`;
   for (let day = 1; day <= daysInMonth; day++) {
     const has = workoutDays.has(day);
     const plan = !has && planned.get(day);
-    html += `<div class="cal-day ${has ? "has-workout" : ""} ${plan ? "planned" : ""} ${isToday(day) ? "today" : ""}" data-day="${day}" ${plan ? `title="${esc(t("Prévue : {routine}", { routine: plan }))}"` : ""}>${day}</div>`;
+    const st = stamps.get(dk(day));
+    html += `<div class="cal-day ${has ? "has-workout" : ""} ${plan ? "planned" : ""} ${isToday(day) ? "today" : ""}" data-day="${day}" ${plan ? `title="${esc(t("Prévue : {routine}", { routine: plan }))}"` : ""}>${day}${st && (st.gym || st.cardio || st.food) ? `<span class="cal-stamps">${st.gym ? "<i class=\"s-gym\"></i>" : ""}${st.cardio ? "<i class=\"s-cardio\"></i>" : ""}${st.food ? "<i class=\"s-food\"></i>" : ""}</span>` : ""}</div>`;
   }
   grid.innerHTML = html;
-  const legend = container.querySelector("#cal-legend");
-  if (legend) legend.hidden = !planned.size;
   grid.querySelectorAll("[data-day]").forEach(el => {
     el.onclick = () => {
       const day = parseInt(el.dataset.day, 10);

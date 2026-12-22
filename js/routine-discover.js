@@ -7,7 +7,6 @@ import * as db from "./db.js";
 import { icon, segHtml } from "./icons.js";
 import { toast, openModal, closeModal, attachAutocomplete, esc, debounce } from "./utils.js";
 import { getExercises, getRoutines, invalidate } from "./cache.js";
-import { spotifyEmbed } from "./music.js";
 import { t, tn } from "./i18n.js";
 import { getOfficialRoutines } from "./programs.js";
 import { ratingKey, score, starsHtml, openRatingModal } from "./ratings.js";
@@ -217,7 +216,6 @@ function routineCard(r, ctx, medal) {
       <div class="chip-row" style="margin:10px 0 0;">
         ${(r.muscle_groups || []).map(m => `<span class="feed-muscle-badge">${esc(t(m))}</span>`).join("")}
         ${meta.map(m => `<span class="routine-badge">${esc(m)}</span>`).join("")}
-        ${r.playlist_url ? `<span class="routine-badge">🎧 ${t("playlist")}</span>` : ""}
       </div>
       ${mine ? "" : `<button class="btn btn-sm ${copied ? "btn-secondary" : "btn-primary"}" data-copy="${esc(r.id)}" style="margin-top:10px;" ${copied ? "disabled" : ""}>${copied ? t("✓ Dans ta bibliothèque") : t("+ Ajouter à ma bibliothèque")}</button>`}
     </div>
@@ -276,7 +274,6 @@ function openRoutineDetail(r, ctx, redraw) {
     <p class="muted" style="margin-top:0;">${t("par {name}", { name: mine ? t("toi") : esc(r.owner_name || t("Anonyme")) })}${r.official ? ` <span class="official-badge">⭐ ${t("Officiel")}</span>` : ""}</p>
     <p style="margin:-4px 0 10px;">${starsHtml(ctx.ratings[ratingKey("routine", r.id)])}</p>
     ${r.description ? `<p>${esc(r.description)}</p>` : ""}
-    ${r.playlist_url ? `<div class="muted" style="font-size:13px;">🎧 ${t("Playlist de la routine")}</div>${spotifyEmbed(r.playlist_url, 152)}` : ""}
     ${(r.exercises || []).map(e => `
       <div class="list-row" style="cursor:default;">
         <div>

@@ -30,40 +30,16 @@
   <h2>Données collectées et utilisation</h2>
   <ul>
     <li><b>Compte</b> : adresse email et mot de passe (gérés par Firebase Authentication de Google ; le mot de passe n'est jamais visible par l'administrateur). Utilisation : te connecter.</li>
-    <li><b>Entraînement</b> : séances, séries, poids, répétitions, routines, temps de repos, import CSV Hevy. <b>Privés par défaut</b> : visibles par toi seul, sauf les séances que tu partages sur le feed et les routines que tu partages.</li>
-    <li><b>Profil public</b> (visible par les utilisateurs connectés de l'app) : pseudo, photo, et uniquement ce que tu choisis d'y mettre — bio, niveau, objectif, salle, exercices phares (meilleure 1RM, meilleure série, progression), chiffres globaux (si la case est cochée), artiste, playlist et profil Spotify.</li>
+    <li><b>Entraînement</b> : séances, séries, poids, répétitions, routines, temps de repos, import CSV Hevy. <b>Privés par défaut</b> : visibles par toi seul, sauf les séances que tu montres à tes amis et les routines que tu partages.</li>
+    <li><b>Profil public</b> (visible par les utilisateurs connectés de l'app) : pseudo, photo, et uniquement ce que tu choisis d'y mettre — bio, niveau, objectif, salle, exercices phares (meilleure 1RM, meilleure série, progression), chiffres globaux (si la case est cochée).</li>
     <li><b>Calories</b> (facultatif) : sexe, année de naissance, taille et poids, <b>privés</b> (lisibles par toi seul), utilisés uniquement pour estimer les calories de tes séances sur ton appareil. Sur la séance, seuls l'effort choisi et, si tu les saisis, les calories de ta montre sont enregistrés.</li>
-    <li><b>Signalements</b> : si tu signales un profil, le motif, ton éventuel commentaire, ton pseudo et celui du profil signalé sont transmis à l'administrateur seul, qui peut vider le contenu public d'un profil (bio, photo, salle, exercices phares, musique). La personne signalée n'est pas prévenue.</li>
+    <li><b>Signalements</b> : si tu signales un profil, le motif, ton éventuel commentaire, ton pseudo et celui du profil signalé sont transmis à l'administrateur seul, qui peut vider le contenu public d'un profil (bio, photo, salle, exercices phares). La personne signalée n'est pas prévenue.</li>
     <li><b>Entraînés ensemble</b> : si tu cites des amis dans une séance, ils peuvent la voir (même privée) et s'en retirer à tout moment.</li>
-    <li><b>Amis et défis</b> : liste d'amis ; si tu participes aux défis, tes totaux de la semaine (tonnage, séances, séries) sont visibles par tes amis.</li>
+    <li><b>Amis et palmarès</b> : liste d'amis ; pour le palmarès, tes totaux d'objectifs remplis (nombre de tampons salle, cardio et alimentation de la semaine, du mois et de l'année) sont publiés dans ton profil. Tes séances restent privées.</li>
+    <li><b>Alimentation</b> (facultatif) : tes programmes (nom, objectif de calories, dates, consignes) et, chaque jour, si l'objectif a été tenu : <b>privés</b> (lisibles par toi seul).</li>
     <li><b>Conditions d'utilisation</b> : la date et la version des <a href="conditions.html">conditions</a> que tu as acceptées, <b>privées</b>.</li>
     <li><b>Images à partager</b> : les images « Partager en image » (séance, bilan, progression) sont créées sur ton appareil ; rien n'est envoyé à Skullcrusher. C'est toi qui choisis où les publier (Instagram, etc.).</li>
     <li><b>Notifications du minuteur</b> : si tu les actives, l'adresse technique d'abonnement aux notifications de ton appareil et l'heure de fin de ton repos sont envoyées au serveur de notifications (Cloudflare) le temps d'envoyer la notification.</li>
-  </ul>
-
-  <h2>Connexion Spotify (facultative)</h2>
-  <p>Si tu connectes ton compte Spotify, l'app demande uniquement deux autorisations :</p>
-  <ul>
-    <li><b>Morceau en cours d'écoute</b> (<code>user-read-currently-playing</code>) : pour te proposer, à la fin d'une séance, le morceau en cours comme « son du record ».</li>
-    <li><b>Morceaux écoutés récemment</b> (<code>user-read-recently-played</code>) : pour te proposer de joindre à ta séance les morceaux écoutés pendant l'entraînement.</li>
-  </ul>
-  <p>Ce que l'app en fait :</p>
-  <ul>
-    <li>Ces informations sont lues <b>seulement à la fin d'une séance</b>, pour te les proposer. Rien n'est enregistré sans ton accord.</li>
-    <li>Si tu les joins à ta séance, seuls les <b>liens des morceaux</b> sont enregistrés (10 maximum) ; leurs titres sont affichés par le lecteur officiel de Spotify. Ils sont visibles par les personnes qui voient la séance (toi, et les autres utilisateurs si tu la partages sur le feed).</li>
-    <li>Tes écoutes ne sont <b>jamais analysées, agrégées en statistiques ou classements</b>, ni transmises à des tiers.</li>
-    <li>Un jeton de connexion Spotify est conservé dans ton compte (lisible par toi seul) pour que la connexion marche sur tous tes appareils.</li>
-    <li>Si tu utilises ta propre app Spotify, son identifiant public (Client ID) est aussi conservé dans ton compte ; les échanges se font directement entre ton appareil et Spotify.</li>
-    <li><b>Déconnexion</b> : Réglages → 🎧 Spotify → « Déconnecter Spotify ». Le jeton et toutes les données venues de Spotify (bandes-son, sons de record issus du morceau en cours) sont effacés immédiatement. Tu peux aussi retirer l'accès depuis ton compte Spotify (Paramètres → Applications).</li>
-  </ul>
-  <p>Les liens Spotify que tu colles toi-même (playlist, artiste, morceau) et le lecteur intégré sont des fonctions publiques de Spotify, régies par les conditions de Spotify.</p>
-
-  <h2>Apple Music et Deezer</h2>
-  <ul>
-    <li>Tu peux coller des liens Apple Music ou Deezer (playlist, artiste, morceau) et choisir ton service de musique dans ton profil. Seuls les liens et le nom du service sont enregistrés.</li>
-    <li>Les lecteurs intégrés sont ceux d'Apple (embed.music.apple.com) et de Deezer (widget.deezer.com), régis par leurs conditions.</li>
-    <li>Quand tu demandes à retrouver un son sur ton service, le titre et l'artiste sont envoyés au moteur de recherche public d'Apple (iTunes Search) ou de Deezer pour trouver la correspondance. Rien n'est enregistré.</li>
-    <li>Il n'y a pas de connexion de compte Apple Music ou Deezer : l'app ne lit pas tes écoutes sur ces services.</li>
   </ul>
 
   <h2>Où sont stockées les données ?</h2>
@@ -71,13 +47,12 @@
     <li><b>Google Firebase</b> (Authentication, Firestore) : compte et données de l'app.</li>
     <li><b>Cloudflare</b> : serveur de notifications du minuteur (abonnement et heure de fin du repos, supprimés après l'envoi ou l'annulation).</li>
     <li><b>GitHub Pages</b> : hébergement du site (journaux techniques du serveur web).</li>
-    <li><b>Spotify, Apple, Deezer</b> : uniquement si tu utilises leurs lecteurs intégrés, la recherche d'un son sur ton service, ou (Spotify) si tu connectes ton compte.</li>
   </ul>
   <p>L'accès aux données est protégé par des règles de sécurité : chacun ne peut lire que ses propres données privées.</p>
 
   <h2>Durée de conservation</h2>
   <p>Tes données sont conservées tant que ton compte existe. Tu peux à tout moment supprimer tes séances
-  (Réglages → Réinitialiser), vider ton profil public, quitter les défis ou déconnecter Spotify.</p>
+  (Réglages → Réinitialiser), ou vider ton profil public. Les anciennes données Spotify (jeton de connexion, morceaux liés aux séances) sont effacées automatiquement : la musique ne fait plus partie de l'app.</p>
 
   <h2>Tes droits (RGPD)</h2>
   <p>Tu peux demander l'accès, la rectification, l'export ou la suppression de tes données, y compris la
