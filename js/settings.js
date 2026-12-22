@@ -2,6 +2,7 @@
 // ONGLET RÉGLAGES — import CSV, bibliothèque d'exercices, export
 // ============================================================
 import * as db from "./db.js";
+import { ACCENTS, currentAccent, currentAccentId, setAccent } from "./theme.js";
 import { icon } from "./icons.js";
 import { importCsvFile } from "./import.js";
 import { toast, openModal, closeModal, restNotificationsEnabled, setRestNotificationsEnabled, resizeImageFile, esc, safeImageUrl, APP_VERSION, healthNoteHtml, forceUpdate, defaultSetType, setDefaultSetType, weekStartsSunday, setWeekStartsSunday, statsAppOnly, setStatsAppOnly } from "./utils.js";
@@ -84,6 +85,14 @@ export async function renderReglages(container) {
       <div class="card-title">${t("Langue")}</div>
       ${langPickerHtml("settings-lang")}
       ${getLang() === "mfe" ? `<p class="muted" style="font-size:12px; margin:6px 0 0;">${t("Traduction en cours de relecture : signale-nous les erreurs !")}</p>` : ""}
+    </div>
+
+    <div class="card" id="set-appearance" data-icon="palette" data-sub="${esc(t(currentAccent().name))}">
+      <div class="card-title">${t("Apparence")}</div>
+      <p class="muted" style="font-size:13px; margin:8px 0 12px;">${t("Couleur d'accent de l'app : boutons, onglet choisi, tampons, graphiques et images à partager.")}</p>
+      <div class="accent-grid" role="radiogroup" aria-label="${esc(t("Couleur d'accent"))}">
+        ${ACCENTS.map(a => `<button type="button" class="accent-swatch ${a.id === currentAccentId() ? "on" : ""}" role="radio" aria-checked="${a.id === currentAccentId()}" data-accent="${a.id}" style="--sw:${a.hex}; --sw-on:${a.on};"><span class="accent-dot"></span><span>${t(a.name)}</span></button>`).join("")}
+      </div>
     </div>
 
     <div class="card" data-icon="user" data-sub="${esc(t("Pseudo, photo, profil public"))}">
@@ -266,6 +275,12 @@ export async function renderReglages(container) {
       <div id="exercise-lib"></div>
     </div>
   `;
+  container.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => {
+    const a = setAccent(b.dataset.accent);
+    container.querySelectorAll("[data-accent]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
+    const sub = container.querySelector("#set-appearance .set-title small");
+    if (sub) sub.textContent = t(a.name);
+  });
   makeCollapsible(container);
   bindLangPicker(container, "settings-lang");
 

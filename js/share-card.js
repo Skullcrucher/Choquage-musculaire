@@ -9,6 +9,7 @@
 // directement) ; « Enregistrer » télécharge l'image pour la galerie.
 // Aucun envoi à un serveur : l'image est fabriquée sur l'appareil.
 // ============================================================
+import { accentHex, accentRgb } from "./theme.js";
 import * as db from "./db.js";
 import { openModal, closeModal, toast, esc, estimate1RM, rmOf, rmByKey, RM_MAX_REPS, isoWeek, safeImageUrl, statsWorkouts } from "./utils.js";
 import { getWorkouts, getSetsForPeriod, getSetsForExercise, getExercises } from "./cache.js";
@@ -17,9 +18,11 @@ import { sessionsBetween, sessionMinutes } from "./week-sessions.js";
 import { sessionTonnage } from "./sanity.js";
 
 // ---------- Palette et polices de l'app ----------
+// red / redSoft : couleur d'accent choisie dans Réglages → Apparence.
 const C = {
   bg: "#0B0B0C", surface: "#161617", raised: "#202022", line: "#2A2A2E",
-  red: "#E02424", redSoft: "rgba(224,36,36,0.16)", text: "#EEEDEB", dim: "#8D8D92", green: "#5FBE72"
+  get red() { return accentHex(); }, get redSoft() { return `rgba(${accentRgb()},0.16)`; },
+  text: "#EEEDEB", dim: "#8D8D92", green: "#5FBE72"
 };
 // i18n-keys: "Story / Reel", "Post", "Carré"
 const FORMATS = {
@@ -102,11 +105,11 @@ function background(ctx, W, H, assets) {
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
   // Halo rouge en haut à droite
   let g = ctx.createRadialGradient(W * 0.95, -H * 0.02, 20, W * 0.95, -H * 0.02, W * 1.05);
-  g.addColorStop(0, "rgba(224,36,36,0.55)"); g.addColorStop(0.45, "rgba(224,36,36,0.12)"); g.addColorStop(1, "rgba(224,36,36,0)");
+  g.addColorStop(0, `rgba(${accentRgb()},0.55)`); g.addColorStop(0.45, `rgba(${accentRgb()},0.12)`); g.addColorStop(1, `rgba(${accentRgb()},0)`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // Lueur basse
   g = ctx.createRadialGradient(0, H, 10, 0, H, W * 0.9);
-  g.addColorStop(0, "rgba(224,36,36,0.22)"); g.addColorStop(1, "rgba(224,36,36,0)");
+  g.addColorStop(0, `rgba(${accentRgb()},0.22)`); g.addColorStop(1, `rgba(${accentRgb()},0)`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // Bande diagonale
   ctx.save();
@@ -141,7 +144,7 @@ function header(ctx, W, pad, assets, rightText, opts = {}, fmt = "story") {
   if (hasAvatar) {
     // anneau lumineux
     ctx.save();
-    ctx.shadowColor = "rgba(224,36,36,0.85)"; ctx.shadowBlur = 34;
+    ctx.shadowColor = `rgba(${accentRgb()},0.85)`; ctx.shadowBlur = 34;
     ctx.beginPath(); ctx.arc(cx, cy, size / 2 + 6, 0, Math.PI * 2); ctx.fillStyle = C.red; ctx.fill();
     ctx.restore();
     ctx.beginPath(); ctx.arc(cx, cy, size / 2 + 1, 0, Math.PI * 2); ctx.fillStyle = C.bg; ctx.fill();
@@ -162,7 +165,7 @@ function header(ctx, W, pad, assets, rightText, opts = {}, fmt = "story") {
     const label = rightText.toUpperCase();
     const lw = Math.min(ctx.measureText(label).width + 36, tw);
     const ly = top + size * 0.5 + (sub ? 64 : 22);
-    rr(ctx, tx, ly, lw, 42, 21); ctx.fillStyle = C.redSoft; ctx.fill(); ctx.strokeStyle = "rgba(224,36,36,0.6)"; ctx.lineWidth = 2; ctx.stroke();
+    rr(ctx, tx, ly, lw, 42, 21); ctx.fillStyle = C.redSoft; ctx.fill(); ctx.strokeStyle = `rgba(${accentRgb()},0.6)`; ctx.lineWidth = 2; ctx.stroke();
     fitText(ctx, label, tx + 18, ly + 29, lw - 36, 24, INTER, 800, C.text, "left", 14);
     bottom = Math.max(bottom, ly + 42 + 12); // la pastille ne doit pas mordre sur la suite
   }
@@ -175,13 +178,13 @@ function header(ctx, W, pad, assets, rightText, opts = {}, fmt = "story") {
 function photoBlock(ctx, x, y, w, h, img) {
   if (Math.max(img.width, img.height) < 500) {
     const d = Math.min(h, w) * 0.92, cx = x + w / 2, cy = y + h / 2;
-    ctx.save(); ctx.shadowColor = "rgba(224,36,36,0.8)"; ctx.shadowBlur = 50;
+    ctx.save(); ctx.shadowColor = `rgba(${accentRgb()},0.8)`; ctx.shadowBlur = 50;
     ctx.beginPath(); ctx.arc(cx, cy, d / 2 + 8, 0, Math.PI * 2); ctx.fillStyle = C.red; ctx.fill(); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.clip(); drawCover(ctx, img, cx - d / 2, cy - d / 2, d, d); ctx.restore();
     return y + h;
   }
   ctx.save();
-  ctx.shadowColor = "rgba(224,36,36,0.55)"; ctx.shadowBlur = 40;
+  ctx.shadowColor = `rgba(${accentRgb()},0.55)`; ctx.shadowBlur = 40;
   rr(ctx, x, y, w, h, 34); ctx.fillStyle = C.surface; ctx.fill();
   ctx.restore();
   ctx.save(); rr(ctx, x, y, w, h, 34); ctx.clip();
@@ -238,7 +241,7 @@ function chips(ctx, x, y, maxW, labels) {
   for (const l of labels) {
     const w = ctx.measureText(l).width + 44;
     if (cx + w > x + maxW) { cx = x; cy += 64; }
-    rr(ctx, cx, cy, w, 52, 26); ctx.fillStyle = C.redSoft; ctx.fill(); ctx.strokeStyle = "rgba(224,36,36,0.55)"; ctx.lineWidth = 2; ctx.stroke();
+    rr(ctx, cx, cy, w, 52, 26); ctx.fillStyle = C.redSoft; ctx.fill(); ctx.strokeStyle = `rgba(${accentRgb()},0.55)`; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = C.text; ctx.fillText(l, cx + 22, cy + 36);
     cx += w + 14;
   }
@@ -251,7 +254,7 @@ function rows(ctx, x, y, W, items, rowH = 78) {
     const ry = y + i * rowH;
     rr(ctx, x, ry, W, rowH - 12, 18); ctx.fillStyle = "rgba(22,22,23,0.9)"; ctx.fill();
     if (it.ratio != null) {
-      rr(ctx, x, ry, Math.max(40, W * (it.ratio / max)), rowH - 12, 18); ctx.fillStyle = "rgba(224,36,36,0.18)"; ctx.fill();
+      rr(ctx, x, ry, Math.max(40, W * (it.ratio / max)), rowH - 12, 18); ctx.fillStyle = `rgba(${accentRgb()},0.18)`; ctx.fill();
     }
     fitText(ctx, it.label, x + 24, ry + rowH / 2 + 6, W * 0.6, 32, INTER, 700, C.text);
     fitText(ctx, it.value, x + W - 24, ry + rowH / 2 + 6, W * 0.36, 32, ANTON, 400, it.accent ? C.red : C.text, "right");
@@ -460,12 +463,12 @@ function lineChart(ctx, x, y, w, h, series) {
   const pts = series.map((v, i) => [x + px + (w - px * 2) * (i / (series.length - 1)), y + h - py - (h - py * 2) * ((v - min) / span)]);
   // aire
   const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, "rgba(224,36,36,0.45)"); g.addColorStop(1, "rgba(224,36,36,0)");
+  g.addColorStop(0, `rgba(${accentRgb()},0.45)`); g.addColorStop(1, `rgba(${accentRgb()},0)`);
   ctx.beginPath(); ctx.moveTo(pts[0][0], y + h - py);
   pts.forEach(p => ctx.lineTo(p[0], p[1]));
   ctx.lineTo(pts[pts.length - 1][0], y + h - py); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
   // ligne
-  ctx.save(); ctx.shadowColor = "rgba(224,36,36,0.8)"; ctx.shadowBlur = 24;
+  ctx.save(); ctx.shadowColor = `rgba(${accentRgb()},0.8)`; ctx.shadowBlur = 24;
   ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
   ctx.strokeStyle = C.red; ctx.lineWidth = 8; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke(); ctx.restore();
   const last = pts[pts.length - 1];
@@ -571,7 +574,7 @@ function renderPlan(ctx, W, H, d, assets, fmt) {
   if (pct > 0) {
     const g = ctx.createLinearGradient(pad, 0, pad + inner, 0);
     g.addColorStop(0, C.red); g.addColorStop(1, C.green);
-    ctx.save(); ctx.shadowColor = "rgba(224,36,36,0.6)"; ctx.shadowBlur = 18;
+    ctx.save(); ctx.shadowColor = `rgba(${accentRgb()},0.6)`; ctx.shadowBlur = 18;
     rr(ctx, pad, y, Math.max(bh, inner * pct / 100), bh, bh / 2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
   }
   y += bh + 40;
@@ -599,12 +602,12 @@ function renderPlan(ctx, W, H, d, assets, fmt) {
     const cell = rowH - 14;
     shown.forEach((w, i) => {
       const ry = y + i * rowH;
-      if (w.state === "current") { rr(ctx, pad - 10, ry - 7, inner + 20, rowH, 14); ctx.fillStyle = "rgba(224,36,36,0.12)"; ctx.fill(); }
+      if (w.state === "current") { rr(ctx, pad - 10, ry - 7, inner + 20, rowH, 14); ctx.fillStyle = `rgba(${accentRgb()},0.12)`; ctx.fill(); }
       fitText(ctx, `S${w.n}`, pad, ry + cell * 0.72, 90, 32, ANTON, 400, w.state === "future" ? C.dim : C.text);
       w.slots.forEach((sl, j) => {
         const cx = pad + 110 + j * (cell + 12);
         rr(ctx, cx, ry, cell, cell, 10);
-        ctx.fillStyle = sl.done ? C.green : w.state === "future" || (!sl.past && !sl.done) ? "rgba(255,255,255,0.07)" : "rgba(224,36,36,0.45)";
+        ctx.fillStyle = sl.done ? C.green : w.state === "future" || (!sl.past && !sl.done) ? "rgba(255,255,255,0.07)" : `rgba(${accentRgb()},0.45)`;
         ctx.fill();
         if (sl.done) { font(ctx, cell * 0.6, INTER, 800); ctx.fillStyle = C.bg; ctx.textAlign = "center"; ctx.fillText("✓", cx + cell / 2, ry + cell * 0.72); ctx.textAlign = "left"; }
       });

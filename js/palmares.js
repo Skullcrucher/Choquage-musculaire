@@ -78,9 +78,19 @@ async function drawBoard(el) {
   const label = period === "week" ? t("Semaine du {date}", { date: (() => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toLocaleDateString(locale(), { day: "numeric", month: "long" }); })() })
     : period === "month" ? now.toLocaleDateString(locale(), { month: "long", year: "numeric" }) : String(now.getFullYear());
   const medal = (i, v) => (v.total ? ["🥇", "🥈", "🥉"][i] || `${i + 1}` : "–");
+  // Podium (2e, 1er, 3e) dès qu'il y a au moins deux classés, puis la suite.
+  const podium = list.length >= 2 ? list.slice(0, 3) : [];
+  const rankName = (i) => [t("1er"), t("2e"), t("3e")][i];
+  const step = (r, i) => r ? `<button type="button" class="pod-step pod-${i + 1} ${r.me ? "me" : ""}" ${r.uid && !r.me ? `data-pal-profile="${esc(r.uid)}"` : ""}>
+      ${avatar(r.profile, 38)}
+      <span class="pod-name">${esc(r.profile.display_name || t("Un ami"))}</span>
+      <span class="pod-total">${r.v.total}</span>
+      <span class="pod-rank">${rankName(i)}${r.me ? ` · ${t("toi")}` : ""}</span>
+    </button>` : `<span></span>`;
   el.innerHTML = `
     <p class="muted pal-period">${esc(label.charAt(0).toUpperCase() + label.slice(1))} · ${t("1 point par tampon : salle, cardio, alimentation")}</p>
-    ${list.map((r, i) => `
+    ${podium.length ? `<div class="podium">${step(podium[1], 1)}${step(podium[0], 0)}${step(podium[2], 2)}</div>` : ""}
+    ${list.map((r, i) => i < podium.length ? "" : `
       <div class="pal-row ${r.me ? "me" : ""} ${i < 3 && r.v.total ? "top" : ""}" ${r.uid && !r.me ? `data-pal-profile="${esc(r.uid)}"` : ""}>
         <span class="pal-rank">${medal(i, r.v)}</span>
         ${avatar(r.profile, 34)}

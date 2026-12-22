@@ -5,8 +5,9 @@
 // le calendrier imprimé et comptés au palmarès (1 point par tampon).
 // ============================================================
 import { getWorkouts } from "./cache.js";
-import { getNutrition, heldOn, dayKey, nutritionTodayHtml, bindNutritionToday } from "./nutrition.js";
-import { t } from "./i18n.js";
+import { getNutrition, heldOn, dayKey, nutritionTodayHtml, bindNutritionToday, programAt } from "./nutrition.js";
+import { t, locale } from "./i18n.js";
+import { esc } from "./utils.js";
 
 // i18n-keys: "Salle", "Cardio", "Alimentation"
 export const STAMP_KINDS = [
@@ -97,10 +98,21 @@ export async function renderTodayGoals(el, onChange) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
   const st = stampsByDay(workouts, nutrition, today, tomorrow).get(dayKey(today)) || { gym: false, cardio: false, food: heldOn(nutrition, dayKey(today)) === true };
-  el.innerHTML = `<div class="card today-goals">
-    <div class="today-goals-head"><b>${t("Objectifs du jour")}</b><span class="muted">${t("{n}/3 tampons", { n: stampCount(st) })}</span></div>
-    ${stampsHtml(st, { labels: true })}
-    ${nutritionTodayHtml(nutrition)}
+  // Trois tuiles claires ; le tampon « tombe » quand l'objectif est rempli.
+  const prog = programAt(nutrition, dayKey(today));
+  const tile = (k, big, sub) => `<div class="goal-tile ${st[k.key] ? "on" : ""}">
+      <span class="goal-stamp" aria-label="${esc(st[k.key] ? t("Objectif rempli") : t("À faire"))}">${st[k.key] ? "✓" : k.icon}</span>
+      <div><div class="goal-label">${t(k.label)}</div><div class="goal-big">${big}</div><div class="goal-sub">${sub}</div></div>
+    </div>`;
+  const [gym, cardio, food] = STAMP_KINDS;
+  el.innerHTML = `<div class="today-goals">
+    <div class="today-goals-head"><b>${t("Objectifs du jour")}</b><span class="goal-count">${t("{n}/3 tampons", { n: stampCount(st) })}</span></div>
+    <div class="goal-tiles">
+      ${tile(gym, st.gym ? t("Fait") : "—", st.gym ? t("séance du jour") : t("à faire"))}
+      ${tile(cardio, st.cardio ? t("Fait") : "—", st.cardio ? t("sortie du jour") : t("à faire"))}
+      ${tile(food, prog ? Number(prog.kcal).toLocaleString(locale()) : "—", prog ? (st.food ? t("kcal · tenu") : t("kcal · objectif")) : t("pas de programme"))}
+    </div>
+    <div class="card today-food">${nutritionTodayHtml(nutrition)}</div>
   </div>`;
   bindNutritionToday(el, () => { renderTodayGoals(el, onChange); publishMyStamps(true).catch(() => null); onChange?.(); });
 }

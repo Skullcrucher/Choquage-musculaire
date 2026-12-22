@@ -30,6 +30,22 @@
   })();
 </script>
 <link rel="stylesheet" href="css/style.css">
+<script>
+  // Couleur d'accent choisie (Réglages → Apparence), appliquée avant
+  // l'affichage pour éviter un éclair de l'ancienne couleur. Même table que
+  // js/theme.js.
+  (function () {
+    var A = { cyan: ["#5CE1E6", "#8AF0F3", "#2C8C90", "#0B0B0C"], rouge: ["#E02424", "#F0443F", "#9B0F0F", "#FFFFFF"],
+      citron: ["#B6F24A", "#CDF77E", "#6E9A22", "#0B0B0C"], orange: ["#FF8A3D", "#FFA86B", "#B2541A", "#0B0B0C"],
+      violet: ["#9D7BFF", "#B9A0FF", "#5F43B8", "#0B0B0C"], rose: ["#FF5FA2", "#FF8BBD", "#B22F6A", "#0B0B0C"] };
+    var id = "cyan";
+    try { id = localStorage.getItem("skullcrusher_accent") || id; } catch (e) {}
+    var c = A[id] || A.cyan, s = document.documentElement.style, h = c[0];
+    s.setProperty("--amber", h); s.setProperty("--amber-bright", c[1]); s.setProperty("--amber-dim", c[2]); s.setProperty("--on-accent", c[3]);
+    s.setProperty("--accent-rgb", parseInt(h.substr(1, 2), 16) + ", " + parseInt(h.substr(3, 2), 16) + ", " + parseInt(h.substr(5, 2), 16));
+    document.documentElement.setAttribute("data-accent", A[id] ? id : "cyan");
+  })();
+</script>
 <script src="js/vendor/papaparse.min.js"></script>
 <script src="js/vendor/chart.umd.js"></script>
 </head>
@@ -49,6 +65,7 @@
 <main id="view" class="view"></main>
 
 <nav class="tabbar" id="tabbar">
+  <span class="tab-pill" id="tab-pill" aria-hidden="true"></span>
   <button class="tab-btn" data-tab="today">
     <svg class="tab-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter"><path d="M1.5 12h21" /><rect x="4" y="5.5" width="3" height="13" /><rect x="17" y="5.5" width="3" height="13" /><rect x="7.6" y="8.5" width="1.8" height="7" /><rect x="14.6" y="8.5" width="1.8" height="7" /></svg>
     <span class="tab-label" data-i18n="Aujourd'hui">Aujourd'hui</span>
@@ -143,67 +160,68 @@
 <script type="importmap">
 {
  "imports": {
-  "./js/admin.js": "./js/admin.js?v=130",
-  "./js/app.js": "./js/app.js?v=130",
-  "./js/auth.js": "./js/auth.js?v=130",
-  "./js/cache.js": "./js/cache.js?v=130",
-  "./js/calories.js": "./js/calories.js?v=130",
-  "./js/cardio.js": "./js/cardio.js?v=130",
-  "./js/db.js": "./js/db.js?v=130",
-  "./js/exercise-detail.js": "./js/exercise-detail.js?v=130",
-  "./js/exercise-dupes.js": "./js/exercise-dupes.js?v=130",
-  "./js/exercise-guides.js": "./js/exercise-guides.js?v=130",
-  "./js/exercise-match.js": "./js/exercise-match.js?v=130",
-  "./js/exercise-picker.js": "./js/exercise-picker.js?v=130",
-  "./js/exercise-search.js": "./js/exercise-search.js?v=130",
-  "./js/exercises-seed.js": "./js/exercises-seed.js?v=130",
-  "./js/finish.js": "./js/finish.js?v=130",
-  "./js/firebase-config.js": "./js/firebase-config.js?v=130",
-  "./js/friends.js": "./js/friends.js?v=130",
-  "./js/gifts.js": "./js/gifts.js?v=130",
-  "./js/history.js": "./js/history.js?v=130",
-  "./js/i18n.js": "./js/i18n.js?v=130",
-  "./js/i18n/en.js": "./js/i18n/en.js?v=130",
-  "./js/i18n/mfe.js": "./js/i18n/mfe.js?v=130",
-  "./js/i18n/pl.js": "./js/i18n/pl.js?v=130",
-  "./js/icons.js": "./js/icons.js?v=130",
-  "./js/import.js": "./js/import.js?v=130",
-  "./js/library.js": "./js/library.js?v=130",
-  "./js/muscles.js": "./js/muscles.js?v=130",
-  "./js/nutrition.js": "./js/nutrition.js?v=130",
-  "./js/palmares.js": "./js/palmares.js?v=130",
-  "./js/plan-discover.js": "./js/plan-discover.js?v=130",
-  "./js/plan-import.js": "./js/plan-import.js?v=130",
-  "./js/plan-share.js": "./js/plan-share.js?v=130",
-  "./js/plans.js": "./js/plans.js?v=130",
-  "./js/print-calendar.js": "./js/print-calendar.js?v=130",
-  "./js/profile.js": "./js/profile.js?v=130",
-  "./js/programs.js": "./js/programs.js?v=130",
-  "./js/progression.js": "./js/progression.js?v=130",
-  "./js/ratings.js": "./js/ratings.js?v=130",
-  "./js/rep-max.js": "./js/rep-max.js?v=130",
-  "./js/routine-discover.js": "./js/routine-discover.js?v=130",
-  "./js/routines.js": "./js/routines.js?v=130",
-  "./js/sanity.js": "./js/sanity.js?v=130",
-  "./js/settings.js": "./js/settings.js?v=130",
-  "./js/share-card.js": "./js/share-card.js?v=130",
-  "./js/sound.js": "./js/sound.js?v=130",
-  "./js/stamps.js": "./js/stamps.js?v=130",
-  "./js/stats.js": "./js/stats.js?v=130",
-  "./js/terms.js": "./js/terms.js?v=130",
-  "./js/timer-sync-config.js": "./js/timer-sync-config.js?v=130",
-  "./js/timer-sync.js": "./js/timer-sync.js?v=130",
-  "./js/trend.js": "./js/trend.js?v=130",
-  "./js/update-check.js": "./js/update-check.js?v=130",
-  "./js/utils.js": "./js/utils.js?v=130",
-  "./js/week-sessions.js": "./js/week-sessions.js?v=130",
-  "./js/workout-detail.js": "./js/workout-detail.js?v=130",
-  "./js/workout.js": "./js/workout.js?v=130",
-  "./js/xlsx.js": "./js/xlsx.js?v=130"
+  "./js/admin.js": "./js/admin.js?v=131",
+  "./js/app.js": "./js/app.js?v=131",
+  "./js/auth.js": "./js/auth.js?v=131",
+  "./js/cache.js": "./js/cache.js?v=131",
+  "./js/calories.js": "./js/calories.js?v=131",
+  "./js/cardio.js": "./js/cardio.js?v=131",
+  "./js/db.js": "./js/db.js?v=131",
+  "./js/exercise-detail.js": "./js/exercise-detail.js?v=131",
+  "./js/exercise-dupes.js": "./js/exercise-dupes.js?v=131",
+  "./js/exercise-guides.js": "./js/exercise-guides.js?v=131",
+  "./js/exercise-match.js": "./js/exercise-match.js?v=131",
+  "./js/exercise-picker.js": "./js/exercise-picker.js?v=131",
+  "./js/exercise-search.js": "./js/exercise-search.js?v=131",
+  "./js/exercises-seed.js": "./js/exercises-seed.js?v=131",
+  "./js/finish.js": "./js/finish.js?v=131",
+  "./js/firebase-config.js": "./js/firebase-config.js?v=131",
+  "./js/friends.js": "./js/friends.js?v=131",
+  "./js/gifts.js": "./js/gifts.js?v=131",
+  "./js/history.js": "./js/history.js?v=131",
+  "./js/i18n.js": "./js/i18n.js?v=131",
+  "./js/i18n/en.js": "./js/i18n/en.js?v=131",
+  "./js/i18n/mfe.js": "./js/i18n/mfe.js?v=131",
+  "./js/i18n/pl.js": "./js/i18n/pl.js?v=131",
+  "./js/icons.js": "./js/icons.js?v=131",
+  "./js/import.js": "./js/import.js?v=131",
+  "./js/library.js": "./js/library.js?v=131",
+  "./js/muscles.js": "./js/muscles.js?v=131",
+  "./js/nutrition.js": "./js/nutrition.js?v=131",
+  "./js/palmares.js": "./js/palmares.js?v=131",
+  "./js/plan-discover.js": "./js/plan-discover.js?v=131",
+  "./js/plan-import.js": "./js/plan-import.js?v=131",
+  "./js/plan-share.js": "./js/plan-share.js?v=131",
+  "./js/plans.js": "./js/plans.js?v=131",
+  "./js/print-calendar.js": "./js/print-calendar.js?v=131",
+  "./js/profile.js": "./js/profile.js?v=131",
+  "./js/programs.js": "./js/programs.js?v=131",
+  "./js/progression.js": "./js/progression.js?v=131",
+  "./js/ratings.js": "./js/ratings.js?v=131",
+  "./js/rep-max.js": "./js/rep-max.js?v=131",
+  "./js/routine-discover.js": "./js/routine-discover.js?v=131",
+  "./js/routines.js": "./js/routines.js?v=131",
+  "./js/sanity.js": "./js/sanity.js?v=131",
+  "./js/settings.js": "./js/settings.js?v=131",
+  "./js/share-card.js": "./js/share-card.js?v=131",
+  "./js/sound.js": "./js/sound.js?v=131",
+  "./js/stamps.js": "./js/stamps.js?v=131",
+  "./js/stats.js": "./js/stats.js?v=131",
+  "./js/terms.js": "./js/terms.js?v=131",
+  "./js/theme.js": "./js/theme.js?v=131",
+  "./js/timer-sync-config.js": "./js/timer-sync-config.js?v=131",
+  "./js/timer-sync.js": "./js/timer-sync.js?v=131",
+  "./js/trend.js": "./js/trend.js?v=131",
+  "./js/update-check.js": "./js/update-check.js?v=131",
+  "./js/utils.js": "./js/utils.js?v=131",
+  "./js/week-sessions.js": "./js/week-sessions.js?v=131",
+  "./js/workout-detail.js": "./js/workout-detail.js?v=131",
+  "./js/workout.js": "./js/workout.js?v=131",
+  "./js/xlsx.js": "./js/xlsx.js?v=131"
  }
 }
 </script>
-<script type="module" src="js/app.js?v=130"></script>
+<script type="module" src="js/app.js?v=131"></script>
 <!-- version:end -->
 </body>
 </html>

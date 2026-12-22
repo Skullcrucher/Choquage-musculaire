@@ -1,5 +1,5 @@
 // À incrémenter avec APP_VERSION (js/utils.js) à chaque mise en ligne.
-const CACHE_NAME = "skullcrusher-cache-v130";
+const CACHE_NAME = "skullcrusher-cache-v131";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -32,6 +32,7 @@ const APP_SHELL = [
   "./js/cardio.js",
   "./js/palmares.js",
   "./js/stamps.js",
+  "./js/theme.js",
   "./js/nutrition.js",
   "./js/plans.js",
   "./js/progression.js",

@@ -1,6 +1,7 @@
 // ============================================================
 // FICHE D'EXERCICE — muscles, conseils, vidéo, historique
 // ============================================================
+import { accentHex } from "./theme.js";
 import { openModal, closeModal, estimate1RM, rmBest, rmOf, rmByKey, isoWeek, fmtDateTime, fmtDate, esc, healthNoteHtml, statsAppOnly, toast } from "./utils.js";
 import { getSetsForExercise, getWorkouts } from "./cache.js";
 import { EXERCISE_GUIDES } from "./exercise-guides.js";
@@ -189,7 +190,7 @@ function renderDetailChart(modalEl, sets) {
     type: "line",
     data: {
       labels: weeks,
-      datasets: [{ label: t("RM Lombardi (kg)"), data: weeks.map(w => perWeek[w]), borderColor: "#E02424", backgroundColor: "transparent", tension: 0.25 }]
+      datasets: [{ label: t("RM Lombardi (kg)"), data: weeks.map(w => perWeek[w]), borderColor: accentHex(), backgroundColor: "transparent", tension: 0.25 }]
     },
     options: {
       responsive: true,

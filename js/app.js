@@ -9,6 +9,9 @@ import { renderReglages } from "./settings.js";
 import { initAuth, renderLoginGate, renderUnauthorizedGate, isAuthorized } from "./auth.js";
 import { t, translateStatic } from "./i18n.js";
 import { esc, DESKTOP_QUERY } from "./utils.js";
+import { applyAccent, loadAccentFromAccount } from "./theme.js";
+
+applyAccent();
 
 // Chaque écran affiche son propre gros titre : la barre du haut garde
 // toujours le nom de l'app.
@@ -144,15 +147,60 @@ window.addEventListener("sc:modal-close", () => setTimeout(syncBackHandling, 0))
 // une « activation utilisateur », ce que Chrome exige pour la respecter.
 document.addEventListener("pointerdown", () => setTimeout(syncBackHandling, 0), true);
 
+// ---------- Transitions entre onglets ----------
+// L'écran quitté glisse et s'efface du côté opposé à l'onglet choisi ;
+// le nouveau arrive de l'autre côté. La pastille de la barre suit l'onglet.
+const TAB_ORDER = ["today", "calendrier", "plans", "palmares", "reglages"];
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const tabPill = document.getElementById("tab-pill");
+
+export function placeTabPill(animate = true) {
+  if (!tabPill || !tabbar) return;
+  const btn = tabbar.querySelector(`.tab-btn[data-tab="${activeTab}"]`);
+  if (!btn || !btn.offsetWidth) { tabPill.style.opacity = "0"; return; }
+  if (!animate) tabPill.style.transition = "none";
+  tabPill.style.opacity = "1";
+  tabPill.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
+  tabPill.style.width = `${btn.offsetWidth}px`;
+  tabPill.style.height = `${btn.offsetHeight}px`;
+  if (!animate) { void tabPill.offsetWidth; tabPill.style.transition = ""; }
+}
+window.addEventListener("resize", () => placeTabPill(false));
+desktopMq.addEventListener?.("change", () => setTimeout(() => placeTabPill(false), 50));
+
+function animateTabChange(from, to) {
+  if (!view || from === to || reduceMotion.matches || !view.children.length) return;
+  const dir = TAB_ORDER.indexOf(to) >= TAB_ORDER.indexOf(from) ? 1 : -1;
+  // Ancien écran : déplacé (pas copié) dans un calque qui s'efface.
+  const r = view.getBoundingClientRect();
+  const ghost = document.createElement("div");
+  ghost.className = "view view-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.cssText = `top:${r.top}px; left:${r.left}px; width:${r.width}px; height:${r.height}px;`;
+  const inner = document.createElement("div");
+  inner.style.transform = `translateY(${-view.scrollTop}px)`;
+  while (view.firstChild) inner.appendChild(view.firstChild);
+  ghost.appendChild(inner);
+  view.after(ghost);
+  ghost.style.setProperty("--dir", dir);
+  view.style.setProperty("--dir", dir);
+  view.classList.remove("view-enter"); void view.offsetWidth; view.classList.add("view-enter");
+  setTimeout(() => ghost.remove(), 420);
+  setTimeout(() => view.classList.remove("view-enter"), 560);
+}
+
 async function switchTab(tab) {
   // En quittant les Réglages : la photo de profil a peut-être changé.
   if (activeTab === "reglages" && tab !== "reglages") refreshTopAvatar();
+  const prevTab = activeTab;
   activeTab = tab;
+  if (appReady) animateTabChange(prevTab, tab);
   topAvatar?.classList.toggle("active", tab === "reglages");
   setTimeout(syncBackHandling, 0);
   const myToken = ++renderToken;
   localStorage.setItem("skullcrusher_last_tab", tab);
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  placeTabPill();
   view.innerHTML = `<div class="empty-state"><span class="num">···</span>${t("Chargement")}</div>`;
   view.scrollTop = 0; // #view est le conteneur qui défile (voir style.css)
   try {
@@ -212,6 +260,7 @@ initAuth((user) => {
     tabbar.style.display = "flex";
     if (!appStarted) {
       appStarted = true;
+      loadAccentFromAccount();
       switchTab(activeTab);
       refreshTopAvatar();
       // Administrateur : pastille des signalements en attente.

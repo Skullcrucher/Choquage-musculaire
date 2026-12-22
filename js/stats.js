@@ -9,6 +9,7 @@
 //   - la vue "par exercice" ne charge que l'exercice choisi.
 // "Tout" charge l'historique complet (plus long la première fois).
 // ============================================================
+import { accentHex } from "./theme.js";
 import { isoWeek, estimate1RM, rmOf, rmByKey, esc, healthNoteHtml, statsWorkouts } from "./utils.js";
 import { getExercises, getWorkouts, getSetsForPeriod, getSetsForExercise, invalidate, onAllSetsProgress } from "./cache.js";
 import { openExerciseDetail } from "./exercise-detail.js";
@@ -263,7 +264,7 @@ function drawMuscleView(content, sets, exercises, muscleGroups) {
     const values = labels.map(l => Math.round((perGroup[l] / weeksSpan) * 10) / 10);
     chartMuscle = new Chart(canvasEl, {
       type: "bar",
-      data: { labels: labels.map(l => t(l)), datasets: [{ label: t("Séries / semaine"), data: values, backgroundColor: "#E02424", borderRadius: 4 }] },
+      data: { labels: labels.map(l => t(l)), datasets: [{ label: t("Séries / semaine"), data: values, backgroundColor: accentHex(), borderRadius: 4 }] },
       options: chartOptions(false)
     });
     content.querySelector("#muscle-exlist").innerHTML = "";
@@ -278,7 +279,7 @@ function drawMuscleView(content, sets, exercises, muscleGroups) {
     const weeks = Object.keys(perWeek).sort();
     chartMuscle = new Chart(canvasEl, {
       type: "line",
-      data: { labels: weeks, datasets: [{ label: `${t("Séries")} — ${t(state.muscle)}`, data: weeks.map(w => perWeek[w]), borderColor: "#E02424", backgroundColor: "transparent", tension: 0.25 }] },
+      data: { labels: weeks, datasets: [{ label: `${t("Séries")} — ${t(state.muscle)}`, data: weeks.map(w => perWeek[w]), borderColor: accentHex(), backgroundColor: "transparent", tension: 0.25 }] },
       options: chartOptions(true)
     });
 
@@ -350,7 +351,7 @@ function renderExerciseChart(content, allSets, exerciseName) {
     data: {
       labels: weeks,
       datasets: [
-        { label: t("RM Lombardi (kg)"), data: weeks.map(w => perWeek[w].oneRM), borderColor: "#E02424", backgroundColor: "transparent", tension: 0.25 },
+        { label: t("RM Lombardi (kg)"), data: weeks.map(w => perWeek[w].oneRM), borderColor: accentHex(), backgroundColor: "transparent", tension: 0.25 },
         { label: t("Charge max (kg)"), data: weeks.map(w => perWeek[w].maxWeight), borderColor: "#B8B8BE", backgroundColor: "transparent", tension: 0.25 }
       ]
     },
@@ -496,8 +497,8 @@ function renderCustomChart(content, allSets, exercises) {
       datasets: [{
         label: t(yMetric.label),
         data: values,
-        borderColor: "#E02424",
-        backgroundColor: chartType === "bar" ? "#E02424" : "transparent",
+        borderColor: accentHex(),
+        backgroundColor: chartType === "bar" ? accentHex() : "transparent",
         borderRadius: chartType === "bar" ? 4 : 0,
         tension: 0.25
       }]
