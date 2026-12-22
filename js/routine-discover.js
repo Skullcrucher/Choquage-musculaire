@@ -34,7 +34,7 @@ function resetFilters() {
 }
 
 function activeFilterCount() {
-  return (filters.source !== "all") + filters.muscles.length + !!filters.exercise + !!filters.level + !!filters.goal + !!filters.size;
+  return (filters.source !== "all") + filters.muscles.length + !!filters.exercise + !!filters.level + !!filters.size + (filters.sort !== "popular");
 }
 
 let discoverMode = "routines"; // "routines" | "plans"
@@ -42,7 +42,7 @@ export function setDiscoverMode(mode) { discoverMode = mode; }
 
 export async function renderDiscover(content, onLibraryChanged) {
   content.innerHTML = `
-    ${segHtml([["routines", t("Routines"), "routines"], ["plans", t("Plans"), "plan"]], discoverMode, "data-dmode", { sub: true })}
+    ${segHtml([["routines", t("Séances"), "routines"], ["plans", t("Plans"), "plan"]], discoverMode, "data-dmode", { sub: true })}
     <div id="discover-body"><div class="empty-state"><span class="num">···</span>${t("Chargement")}</div></div>`;
   content.querySelectorAll("[data-dmode]").forEach(b => b.onclick = () => {
     discoverMode = b.dataset.dmode;
@@ -71,34 +71,41 @@ async function renderDiscoverRoutines(content, onLibraryChanged, reload) {
   const ratings = await db.getRatings(routines.map(r => ratingKey("routine", r.id))).catch(() => ({}));
   if (!content.isConnected) return;
 
-  const ctx = { routines, myUid, friendUids, copiedIds, onLibraryChanged, ratings };
+  const tiles = await import("./tiles.js");
+  const ctx = { routines, myUid, friendUids, copiedIds, onLibraryChanged, ratings, goalOf: tiles.routineGoal, tiles };
 
+  const { goalInfo, GOALS } = await import("./tiles.js");
   content.innerHTML = `
-    <div style="position:relative;">
-      <input id="d-text" type="search" placeholder="${t("Rechercher une routine, un exercice, un auteur…")}" value="${esc(filters.text)}">
+    <div style="display:flex; gap:8px; margin-bottom:10px;">
+      <div style="position:relative; flex:1;"><input id="d-text" type="search" placeholder="🔍 ${t("Rechercher")}" value="${esc(filters.text)}"></div>
+      <button class="btn btn-secondary btn-sm" id="d-toggle-filters" style="width:auto; white-space:nowrap;">⚙︎<span id="d-filter-count"></span></button>
     </div>
-    <div style="display:flex; gap:8px; margin:10px 0;">
-      <select id="d-sort" style="flex:1;">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${k === filters.sort ? "selected" : ""}>${t(v)}</option>`).join("")}</select>
-      <button class="btn btn-secondary btn-sm" id="d-toggle-filters" style="width:auto; white-space:nowrap;">${t("Filtres")}<span id="d-filter-count"></span></button>
+    <div class="goal-filter">
+      <button class="gf-chip ${!filters.goal ? "on" : ""}" data-dgoal="">${t("Tous")}</button>
+      ${Object.keys(GOALS).map(g => `<button class="gf-chip ${filters.goal === g ? "on" : ""}" data-dgoal="${g}">${goalInfo(g).icon} ${esc(t(goalInfo(g).label))}</button>`).join("")}
     </div>
     <div id="d-filters" style="display:${filtersOpen ? "block" : "none"};" class="card">
-      <label style="margin-top:0;">${t("Source")}</label>
+      <label style="margin-top:0;">${t("Trier")}</label>
+      <select id="d-sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${k === filters.sort ? "selected" : ""}>${t(v)}</option>`).join("")}</select>
+      <label>${t("Source")}</label>
       <div class="chip-row" id="d-source">${Object.entries(SOURCES).map(([k, v]) => `<div class="chip ${filters.source === k ? "active" : ""}" data-source="${k}">${t(v)}</div>`).join("")}</div>
       <label>${t("Muscles travaillés")}</label>
       <div class="chip-row" id="d-muscles">${db.EXO_GROUPS.map(g => `<div class="chip ${filters.muscles.includes(g) ? "active" : ""}" data-muscle="${esc(g)}">${esc(t(g))}</div>`).join("")}</div>
       <label>${t("Contient l'exercice")}</label>
       <div style="position:relative;"><input id="d-exercise" placeholder="ex: Squat" value="${esc(filters.exercise)}"></div>
-      <div class="field-row">
-        <div><label>${t("Niveau")}</label><select id="d-level"><option value="">${t("Tous")}</option>${Object.entries(db.ROUTINE_LEVELS).map(([k, v]) => `<option value="${k}" ${k === filters.level ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-        <div><label>${t("Objectif")}</label><select id="d-goal"><option value="">${t("Tous")}</option>${Object.entries(db.ROUTINE_GOALS).map(([k, v]) => `<option value="${k}" ${k === filters.goal ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-      </div>
+      <label>${t("Niveau")}</label>
+      <select id="d-level"><option value="">${t("Tous")}</option>${Object.entries(db.ROUTINE_LEVELS).map(([k, v]) => `<option value="${k}" ${k === filters.level ? "selected" : ""}>${v}</option>`).join("")}</select>
       <label>${t("Durée")}</label>
       <div class="chip-row" id="d-size">${Object.entries(SIZES).map(([k, v]) => `<div class="chip ${filters.size === k ? "active" : ""}" data-size="${k}">${t(v.label)}</div>`).join("")}</div>
       <button class="btn btn-secondary btn-sm" id="d-reset" style="margin-top:8px;">${t("Réinitialiser les filtres")}</button>
     </div>
-    <p class="muted" id="d-count" style="font-size:13px; margin:6px 0 10px;"></p>
     <div id="d-results"></div>
   `;
+  content.querySelectorAll("[data-dgoal]").forEach(c => c.onclick = () => {
+    filters.goal = c.dataset.dgoal;
+    content.querySelectorAll("[data-dgoal]").forEach(x => x.classList.toggle("on", x === c));
+    draw();
+  });
 
   const draw = () => drawResults(content, ctx);
   const q = (sel) => content.querySelector(sel);
@@ -129,7 +136,6 @@ async function renderDiscoverRoutines(content, onLibraryChanged, reload) {
   attachAutocomplete(exInput, exerciseNames, (picked) => { filters.exercise = picked; draw(); });
   exInput.addEventListener("input", debounce(() => { filters.exercise = exInput.value; draw(); }, 200));
   q("#d-level").onchange = () => { filters.level = q("#d-level").value; draw(); };
-  q("#d-goal").onchange = () => { filters.goal = q("#d-goal").value; draw(); };
   q("#d-reset").onclick = () => { resetFilters(); reload(); };
 
   draw();
@@ -150,7 +156,7 @@ function applyFilters(ctx) {
     const exNames = (r.exercises || []).map(e => normalize(e.exercise_name));
     if (exo && !exNames.some(n => n.includes(exo))) return false;
     if (filters.level && r.level !== filters.level) return false;
-    if (filters.goal && r.goal !== filters.goal) return false;
+    if (filters.goal && (ctx.goalOf(r) || "") !== filters.goal) return false;
     const count = r.exercise_count ?? (r.exercises || []).length;
     if (filters.size && !SIZES[filters.size].test(count)) return false;
     if (text) {
@@ -178,7 +184,6 @@ function drawResults(content, ctx) {
   const n = activeFilterCount();
   content.querySelector("#d-filter-count").textContent = n ? ` (${n})` : "";
   const list = applyFilters(ctx);
-  content.querySelector("#d-count").textContent = tn(list.length, "{n} routine", "{n} routines");
 
   if (ctx.routines.length === 0) {
     results.innerHTML = `<div class="empty-state muted" style="padding:20px;">${t("Aucune routine partagée pour l'instant.")}<br>${t("Partage les tiennes depuis « Mes routines » !")}</div>`;
@@ -190,36 +195,21 @@ function drawResults(content, ctx) {
   }
   const medals = ["🥇", "🥈", "🥉"];
   const showMedals = filters.sort === "popular";
-  results.innerHTML = list.map((r, i) => routineCard(r, ctx, showMedals && ctx.ratings[ratingKey("routine", r.id)]?.count ? medals[i] : "")).join("");
+  results.innerHTML = `<div class="tile-grid g3">${list.map((r, i) => routineTile(r, ctx, showMedals && ctx.ratings[ratingKey("routine", r.id)]?.count ? medals[i] : "")).join("")}</div>`;
   bindCardActions(results, list, ctx, () => drawResults(content, ctx));
 }
 
-function routineCard(r, ctx, medal) {
-  const mine = r.owner_uid === ctx.myUid;
+function routineTile(r, ctx, medal) {
+  const { goalInfo, tileHtml } = ctx.tiles;
   const rating = ctx.ratings[ratingKey("routine", r.id)];
-  const copied = ctx.copiedIds.has(r.id);
   const count = r.exercise_count ?? (r.exercises || []).length;
-  const meta = [
-    r.level && db.ROUTINE_LEVELS[r.level],
-    r.goal && db.ROUTINE_GOALS[r.goal]
-  ].filter(Boolean);
-  return `
-    <div class="card feed-card" data-open="${esc(r.id)}">
-      <div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">
-        <div style="min-width:0;">
-          <div class="card-title" style="margin-bottom:2px;">${medal ? `${medal} ` : ""}${esc(r.name)}${r.official ? ` <span class="official-badge">⭐ ${t("Officiel")}</span>` : ""}</div>
-          <div class="muted" style="font-size:13px;">${t("par {name}", { name: mine ? t("toi") : esc(r.owner_name || t("Anonyme")) })}${ctx.friendUids.has(r.owner_uid) ? ` · 👥 ${t("ami")}` : ""} · ${tn(count, "{n} exercice", "{n} exercices")}</div>
-        </div>
-        <button class="rate-btn ${rating?.mine ? "rated" : ""}" data-rate="${esc(r.id)}" ${mine ? `disabled title="${t("Tu ne peux pas noter ta routine")}"` : ""}>${starsHtml(rating, { compact: true })}</button>
-      </div>
-      ${r.description ? `<p class="muted" style="margin:8px 0 0; font-size:13px;">${esc(r.description)}</p>` : ""}
-      <div class="chip-row" style="margin:10px 0 0;">
-        ${(r.muscle_groups || []).map(m => `<span class="feed-muscle-badge">${esc(t(m))}</span>`).join("")}
-        ${meta.map(m => `<span class="routine-badge">${esc(m)}</span>`).join("")}
-      </div>
-      ${mine ? "" : `<button class="btn btn-sm ${copied ? "btn-secondary" : "btn-primary"}" data-copy="${esc(r.id)}" style="margin-top:10px;" ${copied ? "disabled" : ""}>${copied ? t("✓ Dans ta bibliothèque") : t("+ Ajouter à ma bibliothèque")}</button>`}
-    </div>
-  `;
+  const avg = rating?.count ? `★${(rating.sum / rating.count).toFixed(1).replace(".0", "")}` : "";
+  return tileHtml({
+    attr: `data-open="${esc(r.id)}"`, icon: medal || goalInfo(ctx.goalOf(r)).icon, title: r.name,
+    sub: [tn(count, "{n} exo", "{n} exos"), avg].filter(Boolean).join(" · "),
+    badge: ctx.copiedIds.has(r.id) ? "✓" : r.official ? "⭐" : ctx.friendUids.has(r.owner_uid) ? "👥" : "",
+    cls: r.official ? "light" : ""
+  });
 }
 
 function bindCardActions(root, list, ctx, redraw) {

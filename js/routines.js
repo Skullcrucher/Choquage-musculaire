@@ -4,7 +4,7 @@
 import * as db from "./db.js";
 import { isCardio, cardioTargetLine, parseDuration } from "./cardio.js";
 import { icon, segHtml } from "./icons.js";
-import { toast, openModal, closeModal, attachAutocomplete, esc, confirmDanger, bindFolds, isDesktop } from "./utils.js";
+import { toast, openModal, closeModal, attachAutocomplete, esc, confirmDanger, isDesktop } from "./utils.js";
 import { getExercises, getRoutines, invalidate } from "./cache.js";
 import { renderDiscover } from "./routine-discover.js";
 import { guessMuscleGroup } from "./muscles.js";
@@ -15,7 +15,7 @@ export function setRoutinesMode(mode) { routinesMode = mode; }
 
 export async function renderRoutines(container) {
   container.innerHTML = `
-    ${segHtml([["plans", t("Mes plans"), "plan"], ["mine", t("Routines"), "routines"], ["food", t("Alimentation"), "flame"], ["discover", t("Découvrir"), "discover"]], routinesMode, "data-rmode")}
+    ${segHtml([["plans", t("Plans"), "plan"], ["mine", t("Séances"), "routines"], ["food", t("Repas"), "flame"], ["discover", t("Découvrir"), "discover"]], routinesMode, "data-rmode")}
     <div id="routines-content"><div class="empty-state"><span class="num">···</span>${t("Chargement")}</div></div>
   `;
   container.querySelectorAll("[data-rmode]").forEach(chip => {
@@ -44,86 +44,80 @@ export function routineMetaChips(r) {
   return chips;
 }
 
-const openRoutines = new Set(); // cartes dépliées
+// Onglet Plans → Séances : tuiles triées par objectif ; une séance
+// s'ouvre dans une feuille (exercices + actions).
+let routinesGoal = "";
 async function renderMyRoutines(content) {
-  const [all, planIds] = await Promise.all([getRoutines(), import("./plans.js").then(m => m.planRoutineIds()).catch(() => new Set())]);
+  const [all, planIds, tiles] = await Promise.all([getRoutines(), import("./plans.js").then(m => m.planRoutineIds()).catch(() => new Set()), import("./tiles.js")]);
   if (!content.isConnected) return;
+  const { routineGoal, goalInfo, goalFilterHtml, tileHtml, actionsHtml, openSheet } = tiles;
   // Les séances des plans sont rangées avec leur plan (onglet Plans).
   const routines = all.filter(r => !planIds.has(r.id));
-  const hidden = all.length - routines.length;
+  const gOf = (r) => routineGoal(r) || "autre";
+  if (routinesGoal && !routines.some(r => gOf(r) === routinesGoal)) routinesGoal = "";
+  const shown = routines.filter(r => !routinesGoal || gOf(r) === routinesGoal);
   content.innerHTML = `
     <div id="gift-inbox"></div>
-    <button class="btn btn-primary" id="new-routine">+ ${t("Nouvelle routine")}</button>
-    <div class="btn-row" style="margin-top:8px;">
-      <button class="btn btn-secondary btn-sm" id="import-plan">📥 ${t("Importer un plan")}</button>
-      ${all.length ? `<button class="btn btn-secondary btn-sm" id="export-plan">📤 ${t("Exporter en CSV")}</button>` : ""}
-    </div>
-    <div style="height:14px"></div>
-    ${hidden ? `<p class="muted" style="font-size:13px; margin:-4px 0 12px;">📅 ${t("{n} séance(s) de plan rangée(s) dans « Mes plans ».", { n: hidden })}</p>` : ""}
-    ${routines.length === 0 ? `<div class="empty-state"><span class="num">▤</span>${t("Pas encore de routine.")}<br><span class="muted">${t("Crée la tienne ou pioche dans l'onglet Découvrir.")}</span></div>` : ""}
-    ${routines.map(r => {
-      const exs = r.exercises || [];
-      const sub = [tn(exs.length, "{n} exercice", "{n} exercices"), ...routineMetaChips(r)].join(" · ");
-      return `
-      <div class="card fold" data-fold="${esc(r.id)}" data-routine="${esc(r.id)}">
-        <div class="fold-head">
-          <div class="fold-main">
-            <div class="card-title">${esc(r.name)}</div>
-            <div class="muted fold-sub">${esc(sub)}</div>
-          </div>
-          <span class="fold-badges"><span class="routine-badge">${db.ROUTINE_VISIBILITY[r.visibility || "private"]}</span></span>
-          <span class="fold-chev">›</span>
-        </div>
-        <div class="fold-body">
-          ${r.source?.owner_name ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">${t("Ajoutée depuis la routine de {name}", { name: esc(r.source.owner_name) })}</div>` : ""}
-          ${r.description ? `<div class="muted" style="font-size:13px; margin-bottom:8px;">${esc(r.description)}</div>` : ""}
-          ${exs.map(e => `<div class="fold-ex"><span>${esc(e.exercise_name)}</span><span>${isCardio(e.exercise_name) ? `🏃 ${esc(cardioTargetLine(e) || "")}` : `${esc(e.target_sets || "")}${e.reps_target ? ` × ${esc(e.reps_target)}` : ""}${e.target_kg != null ? ` · ${esc(e.target_kg)} kg` : ""}`}</span></div>`).join("")}
-          ${r.vote_count ? `<div class="chip-row" style="margin:10px 0 0;"><span class="feed-muscle-badge">👍 ${r.vote_count}</span></div>` : ""}
-          <div class="btn-row btn-row-wrap" style="margin-top:12px;">
-            <button class="btn btn-sm btn-secondary" data-edit="${esc(r.id)}">${t("Modifier")}</button>
-            <button class="btn btn-sm btn-secondary" data-share="${esc(r.id)}">${t("Partager")}</button>
-            <button class="btn btn-sm btn-secondary" data-send="${esc(r.id)}">${t("Envoyer")}</button>
-            <button class="btn btn-sm btn-danger" data-del="${esc(r.id)}">${t("Supprimer")}</button>
-          </div>
-          ${db.isAdmin() ? `<button class="btn btn-sm btn-secondary admin-btn" data-official="${esc(r.id)}" style="margin-top:8px;">⭐ ${t("Publier (officielle)")}</button>` : ""}
-        </div>
-      </div>`;
-    }).join("")}
-  `;
+    ${goalFilterHtml(routines.map(gOf), routinesGoal, "data-rgoal")}
+    <div class="tile-grid g3">
+      <button type="button" class="tile add" id="new-routine"><span class="tile-ic">＋</span><span class="tile-t">${t("Créer")}</span></button>
+      <button type="button" class="tile add" id="browse-routines"><span class="tile-ic">⭐</span><span class="tile-t">${t("Catalogue")}</span></button>
+      <button type="button" class="tile add" id="csv-routines"><span class="tile-ic">⇅</span><span class="tile-t">${t("CSV")}</span></button>
+      ${shown.map(r => tileHtml({
+        attr: `data-routine="${esc(r.id)}"`, icon: goalInfo(routineGoal(r)).icon, title: r.name,
+        sub: tn((r.exercises || []).length, "{n} exo", "{n} exos"),
+        badge: r.visibility === "public" ? "🌍" : r.visibility === "friends" ? "👥" : ""
+      })).join("")}
+    </div>`;
   const refresh = () => renderMyRoutines(content);
-  bindFolds(content, openRoutines);
+  content.querySelectorAll("[data-rgoal]").forEach(b => b.onclick = () => { routinesGoal = b.dataset.rgoal; refresh(); });
   content.querySelector("#new-routine").onclick = () => openRoutineEditor(null, refresh);
-  content.querySelector("#import-plan").onclick = async () => (await import("./plan-import.js")).openPlanImport(refresh);
-  const exportBtn = content.querySelector("#export-plan");
-  if (exportBtn) exportBtn.onclick = async () => (await import("./plan-import.js")).exportPlan();
-  content.querySelectorAll("[data-edit]").forEach(b => {
-    b.onclick = (e) => { e.stopPropagation(); openRoutineEditor(routines.find(r => r.id === b.dataset.edit), refresh); };
-  });
-  content.querySelectorAll("[data-share]").forEach(b => {
-    b.onclick = (e) => { e.stopPropagation(); openShareModal(routines.find(r => r.id === b.dataset.share), refresh); };
-  });
-  content.querySelectorAll("[data-official]").forEach(b => {
-    b.onclick = async () => (await import("./admin.js")).publishRoutineOfficial(routines.find(r => r.id === b.dataset.official), refresh);
-  });
-  content.querySelectorAll("[data-send]").forEach(b => {
-    b.onclick = async (e) => {
-      e.stopPropagation();
-      const r = routines.find(x => x.id === b.dataset.send);
-      const { openSendModal, routineGiftData } = await import("./gifts.js");
-      openSendModal("routine", r.name, routineGiftData(r));
-    };
+  content.querySelector("#browse-routines").onclick = async () => {
+    (await import("./routine-discover.js")).setDiscoverMode("routines");
+    document.querySelector('[data-rmode="discover"]')?.click();
+  };
+  content.querySelector("#csv-routines").onclick = () => openSheet({ icon: "⇅", title: t("CSV") }, (m) => {
+    m.insertAdjacentHTML("beforeend", actionsHtml([["import", "📥", t("Importer")], all.length ? ["export", "📤", t("Exporter")] : null]));
+    m.querySelector('[data-act="import"]').onclick = async () => { closeModal(); (await import("./plan-import.js")).openPlanImport(refresh); };
+    const ex = m.querySelector('[data-act="export"]');
+    if (ex) ex.onclick = async () => { closeModal(); (await import("./plan-import.js")).exportPlan(); };
   });
   import("./gifts.js").then(m => m.renderGiftInbox(content.querySelector("#gift-inbox"), refresh));
-  content.querySelectorAll("[data-del]").forEach(b => {
-    b.onclick = async (e) => {
-      e.stopPropagation();
-      const r = routines.find(x => x.id === b.dataset.del);
-      if (!await confirmRoutineDelete(r)) return;
-      await db.deleteRoutine(b.dataset.del);
-      invalidate("routines");
-      await refresh();
-    };
-  });
+  content.querySelectorAll("[data-routine]").forEach(b => b.onclick = () => openRoutineSheet(routines.find(r => r.id === b.dataset.routine)));
+
+  function openRoutineSheet(r) {
+    if (!r) return;
+    const exs = r.exercises || [];
+    openSheet({
+      icon: goalInfo(routineGoal(r)).icon, title: r.name,
+      sub: [tn(exs.length, "{n} exo", "{n} exos"), ...routineMetaChips(r).map(esc)].join(" · ")
+    }, (m) => {
+      m.insertAdjacentHTML("beforeend", `
+        ${exs.map(e => `<div class="ex-mini"><span>${esc(e.exercise_name)}</span><span>${isCardio(e.exercise_name) ? `🏃 ${esc(cardioTargetLine(e) || "")}` : `${esc(e.target_sets || "")}${e.reps_target ? ` × ${esc(e.reps_target)}` : ""}${e.target_kg != null ? ` · ${esc(e.target_kg)} kg` : ""}`}</span></div>`).join("")}
+        ${actionsHtml([
+          ["start", "▶", t("Démarrer"), "primary"],
+          ["edit", "✏️", t("Modifier")],
+          ["share", "🌍", t("Partager")],
+          ["send", "✉️", t("Envoyer")],
+          ["del", "🗑", t("Supprimer"), "danger"],
+          db.isAdmin() ? ["official", "⭐", t("Officielle")] : null
+        ])}`);
+      const actions = {
+        start: async () => (await import("./workout.js")).startRoutineNow(r),
+        edit: () => openRoutineEditor(r, refresh),
+        share: () => openShareModal(r, refresh),
+        send: async () => { const { openSendModal, routineGiftData } = await import("./gifts.js"); openSendModal("routine", r.name, routineGiftData(r)); },
+        del: async () => {
+          if (!await confirmRoutineDelete(r)) return;
+          await db.deleteRoutine(r.id);
+          invalidate("routines");
+          await refresh();
+        },
+        official: async () => (await import("./admin.js")).publishRoutineOfficial(r, refresh)
+      };
+      m.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { closeModal(); actions[b.dataset.act](); });
+    });
+  }
 }
 
 // Suppression d'une routine : dit ce qu'elle arrête (plan en cours, séance
@@ -227,7 +221,7 @@ export async function openRoutineEditor(routine, onSaved, opts = {}) {
 
   const desktop = isDesktop();
   openModal(`
-    <h3>${routine?.id ? t("Modifier la routine") : t("Nouvelle routine")}</h3>
+    <h3>${routine?.id ? t("Modifier la séance") : t("Nouvelle séance")}</h3>
     ${desktop ? `<div class="re-grid"><div>` : ""}
     <label>${t("Nom")}</label>
     <input id="r-name" value="${esc(state.name)}" placeholder="${t("ex: Push A")}" maxlength="80">

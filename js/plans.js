@@ -10,7 +10,7 @@
 // depuis la routine prévue (routine_id), ou porte son nom, ce jour-là.
 // ============================================================
 import * as db from "./db.js";
-import { toast, openModal, closeModal, esc, healthNoteHtml, confirmDanger, bindFolds, startOfWeek, weekDows, attachAutocomplete } from "./utils.js";
+import { toast, openModal, closeModal, esc, confirmDanger, startOfWeek, weekDows, attachAutocomplete } from "./utils.js";
 import { getRoutines, getWorkouts, invalidate } from "./cache.js";
 import { t, tn, locale } from "./i18n.js";
 import { sessionsBetween, sessionMinutes } from "./week-sessions.js";
@@ -298,6 +298,7 @@ export async function todayPlanCard({ compact = false, planId = null } = {}) {
   const pos = planPosition(plan);
   let body;
   let routine = null;
+  let shiftHtml = "";
   if (pos.status === "upcoming") body = `<p class="muted" style="margin:0;">${t("Le plan commence dans {n} jour(s).", { n: pos.startsIn })}</p>`;
   else if (pos.status === "done") body = `<p class="muted" style="margin:0;">🎉 ${t("Plan terminé ! Crée le suivant dans Plans → Mes plans.")}</p>`;
   else {
@@ -310,6 +311,12 @@ export async function todayPlanCard({ compact = false, planId = null } = {}) {
     const catchUp = !todayCell?.routine && wk.slots.find(x => x.overdue)?.routine;
     routine = todayCell?.routine || catchUp || null;
     const missed = missedLastWeek(plan, pos, routines, workouts);
+    shiftHtml = missed ? `<div class="shift-tile">
+        <span class="shift-ic">⏸</span>
+        <span class="shift-t"><b>${t("Sem. {w}", { w: pos.week - 1 })}</b><small>${missed.done}/${missed.planned}</small></span>
+        <button class="btn btn-sm btn-secondary" id="plan-shift-no">${t("Continuer")}</button>
+        <button class="btn btn-sm btn-primary" id="plan-shift-yes">↺ ${t("Refaire")}</button>
+      </div>` : "";
     body = `
       ${missed ? `<div class="plan-shift">
         <div>⏸️ ${t("Semaine {w} : {done}/{planned} séance(s) faite(s). Décaler le plan d'une semaine pour refaire cette semaine ?", { w: pos.week - 1, done: missed.done, planned: missed.planned })}</div>
@@ -328,7 +335,7 @@ export async function todayPlanCard({ compact = false, planId = null } = {}) {
   }
   return {
     html: `<div class="card plan-card"><div class="card-title">📅 ${esc(plan.name)}</div>${body}${plan.parallel ? "" : nextPlanHtml(plans, activeIds, plan)}</div>`,
-    routine, plan, week: pos.week,
+    routine, plan, week: pos.week, pos, shiftHtml,
     // Boutons « décaler » de la carte ; refresh() redessine l'écran.
     bind(container, refresh) {
       const yes = container.querySelector("#plan-shift-yes");
@@ -745,128 +752,138 @@ function openSlotLink(plan, week, slot, workouts, { onOpenWorkout, onChanged }) 
   });
 }
 
-const openPlanCards = new Set(); // cartes dépliées
+// Onglet Plans → Plans : tuiles (créer, programmes, mes plans) triées
+// par objectif ; un plan s'ouvre dans une feuille d'actions.
+let plansGoal = "";
 export async function renderPlans(content) {
-  const [{ plans, active, activeIds }, routines, workouts] = await Promise.all([getPlans(), getRoutines(), getWorkouts()]);
+  const [{ plans, active, activeIds }, routines, workouts, tiles] = await Promise.all([getPlans(), getRoutines(), getWorkouts(), import("./tiles.js")]);
   if (!content.isConnected) return;
+  const { planGoal, goalInfo, goalFilterHtml, tileHtml, actionsHtml, openSheet } = tiles;
   const refresh = () => renderPlans(content);
   const scheduled = new Set(activeIds);
+  const routinesOf = (p) => [...new Set((p.blocks || []).flatMap(blockIds))].map(id => routines.find(r => r.id === id)).filter(Boolean);
+  const goalOfPlan = (p) => planGoal(p, routinesOf(p)) || "autre";
+  if (plansGoal && !plans.some(p => goalOfPlan(p) === plansGoal)) plansGoal = "";
+  const shown = plans.filter(p => !plansGoal || goalOfPlan(p) === plansGoal)
+    // Plans en cours d'abord, puis programmés, puis les autres.
+    .sort((a, b) => ((b.id === active) - (a.id === active)) || (scheduled.has(b.id) - scheduled.has(a.id)));
+  const statusOf = (p) => {
+    const pos = planPosition(p);
+    return pos.status === "upcoming" ? t("Dans {n} j", { n: pos.startsIn }) : pos.status === "done" ? t("Terminé") : t("Sem. {w}/{total}", { w: pos.week, total: pos.total });
+  };
   content.innerHTML = `
     <div id="gift-inbox"></div>
-    <button class="btn btn-primary" id="new-plan" ${routines.length ? "" : "disabled"}>+ ${t("Nouveau plan")}</button>
-    <button class="btn btn-secondary" id="browse-programs" style="margin-top:8px;">⭐ ${t("Programmes prêts à l'emploi (PPL, split…)")}</button>
-    ${routines.length ? "" : `<p class="muted">${t("Crée d'abord des routines : un plan les répartit sur les jours de la semaine.")}</p>`}
-    <details class="muted" style="font-size:13px; margin:10px 0 12px;">
-      <summary style="cursor:pointer;">ℹ️ ${t("Comment fonctionne un plan ?")}</summary>
-      <p style="margin:8px 0;">${t("Un plan enchaîne tes routines sur plusieurs semaines ou mois, en blocs (ex. 4 semaines hypertrophie, puis 3 semaines force, puis 1 semaine de décharge). Le plan actif s'affiche dans l'onglet Séance.")}</p>
-    </details>
-    ${healthNoteHtml()}
-    ${plans.map(p => {
-      const pos = planPosition(p);
-      const status = pos.status === "upcoming" ? t("Commence le {date}", { date: parseDay(p.start_date).toLocaleDateString(locale(), { day: "numeric", month: "long" }) })
-        : pos.status === "done" ? t("Terminé") : t("Semaine {w}/{total}", { w: pos.week, total: pos.total });
-      const ids = [...new Set((p.blocks || []).flatMap(blockIds))];
-      const rs = ids.map(id => routines.find(r => r.id === id)).filter(Boolean);
-      const perWeek = Math.max(0, ...(p.blocks || []).map(blockSessionCount));
-      return `
-      <div class="card fold ${p.id === active ? "plan-active" : scheduled.has(p.id) ? "plan-scheduled" : ""}" data-fold="${esc(p.id)}">
-        <div class="fold-head">
-          <div class="fold-main">
-            <div class="card-title">${esc(p.name)}</div>
-            <div class="muted fold-sub">${status} · ${tn(perWeek, "{n} séance/sem.", "{n} séances/sem.")}</div>
-          </div>
-          <span class="fold-badges">
-            ${p.shared_id ? `<span class="routine-badge">${p.shared_visibility === "friends" ? "👥" : "🌍"}</span>` : ""}
-            ${p.id === active ? `<span class="routine-badge">✅ ${pos.status === "upcoming" ? t("Prochain") : t("En cours")}</span>`
-              : scheduled.has(p.id) && p.parallel ? `<span class="routine-badge">⇉ ${pos.status === "done" ? t("Terminé") : t("En parallèle")}</span>`
-              : scheduled.has(p.id) ? `<span class="routine-badge">📅 ${pos.status === "done" ? t("Terminé") : t("Programmé")}</span>` : ""}
-          </span>
-          <span class="fold-chev">›</span>
-        </div>
-        ${pos.status === "running" ? `<div class="fold-bar"><div style="width:${Math.round((pos.week - 1) / pos.total * 100)}%"></div></div>` : ""}
-        <div class="fold-body">
-          ${p.source?.official ? `<div class="muted" style="font-size:12px; margin-bottom:4px;">⭐ ${t("Programme Skullcrusher")}</div>` : p.source?.owner_name ? `<div class="muted" style="font-size:12px; margin-bottom:4px;">${t("Ajouté depuis le plan de {name}", { name: esc(p.source.owner_name) })}</div>` : ""}
-          <div class="muted" style="font-size:13px; margin-bottom:8px;">${(p.blocks || []).map(b => `${BLOCK_GOALS[blockGoal(b)]?.icon || ""} ${esc(b.name || "")} ${b.weeks} ${t("sem.")}`.trim()).join(" → ")}</div>
-          ${p.id === active && pos.status === "running" ? weekStripHtml(stripCells(p, new Date(), routines, workouts)) : ""}
-          ${rs.length ? `<div class="plan-routines"><span class="muted">${t("Séances du plan :")}</span> ${rs.map(r => `<button class="chip chip-sm" data-redit="${esc(r.id)}">✏️ ${esc(r.name)}</button>`).join("")}</div>` : ""}
-          <div class="btn-row btn-row-wrap" style="margin-top:8px;">
-            <button class="btn btn-sm btn-primary" data-pview="${esc(p.id)}">👁 ${t("Voir les semaines")}</button>
-            <button class="btn btn-sm btn-secondary" data-activate="${esc(p.id)}">${scheduled.has(p.id) ? t("Désactiver") : t("Activer")}</button>
-            <button class="btn btn-sm btn-secondary" data-pedit="${esc(p.id)}">${t("Modifier")}</button>
-            ${rs.length ? `<button class="btn btn-sm btn-secondary" data-preplace="${esc(p.id)}">🔁 ${t("Remplacer un exercice")}</button>` : ""}
-            <button class="btn btn-sm btn-secondary" data-pshare="${esc(p.id)}">${t("Partager")}</button>
-            <button class="btn btn-sm btn-secondary" data-psend="${esc(p.id)}">${t("Envoyer")}</button>
-            ${pos.status !== "done" ? `<button class="btn btn-sm btn-secondary" data-pshift="${esc(p.id)}" title="${t("Décaler d'une semaine")}">⏭ +1 ${t("sem.")}</button>` : ""}
-            <button class="btn btn-sm btn-danger" data-pdel="${esc(p.id)}">${t("Supprimer")}</button>
-          </div>
-          ${db.isAdmin() ? `<button class="btn btn-sm btn-secondary admin-btn" data-pofficial="${esc(p.id)}" style="margin-top:8px;">⭐ ${p.official_id ? t("Mettre à jour l'officiel") : t("Publier (officiel)")}</button>` : ""}
-        </div>
-      </div>`;
-    }).join("")}
-  `;
-  bindFolds(content, openPlanCards);
+    ${goalFilterHtml(plans.map(goalOfPlan), plansGoal, "data-pgoal")}
+    <div class="tile-grid">
+      <button type="button" class="tile add small" id="new-plan"><span class="tile-ic">＋</span><span class="tile-t">${t("Créer un plan")}</span></button>
+      <button type="button" class="tile add small" id="browse-programs"><span class="tile-ic">⭐</span><span class="tile-t">${t("Programmes")}</span></button>
+      ${shown.map(p => {
+        const pos = planPosition(p);
+        const on = scheduled.has(p.id);
+        return tileHtml({
+          attr: `data-plan="${esc(p.id)}"`, icon: goalInfo(goalOfPlan(p)).icon, title: p.name,
+          sub: on ? statusOf(p) : tn(Math.max(0, ...(p.blocks || []).map(blockSessionCount)), "{n}/sem.", "{n}/sem."),
+          badge: p.id === active ? "▶" : on && p.parallel ? "⇉" : on ? "📅" : "",
+          cls: p.id === active ? "on" : "",
+          bar: on && pos.status === "running" ? Math.round((pos.week - 1) / pos.total * 100) : null
+        });
+      }).join("")}
+    </div>`;
+  content.querySelectorAll("[data-pgoal]").forEach(b => b.onclick = () => { plansGoal = b.dataset.pgoal; refresh(); });
   content.querySelector("#new-plan").onclick = () => openPlanEditor(null, routines, refresh);
   content.querySelector("#browse-programs").onclick = async () => {
     (await import("./routine-discover.js")).setDiscoverMode("plans");
     document.querySelector('[data-rmode="discover"]')?.click();
   };
-  content.querySelectorAll("[data-pshare]").forEach(b => b.onclick = async () => {
-    const { openPlanShare } = await import("./plan-share.js");
-    openPlanShare(plans.find(p => p.id === b.dataset.pshare), routines, refresh);
-  });
-  content.querySelectorAll("[data-pofficial]").forEach(b => b.onclick = async () =>
-    (await import("./admin.js")).publishPlanOfficial(plans.find(x => x.id === b.dataset.pofficial), routines, refresh));
-  content.querySelectorAll("[data-psend]").forEach(b => b.onclick = async () => {
-    const p = plans.find(x => x.id === b.dataset.psend);
-    const [{ planTemplateFrom }, { openSendModal }] = await Promise.all([import("./plan-share.js"), import("./gifts.js")]);
-    openSendModal("plan", p.name, planTemplateFrom(p, routines));
-  });
   import("./gifts.js").then(m => m.renderGiftInbox(content.querySelector("#gift-inbox"), refresh));
-  content.querySelectorAll("[data-redit]").forEach(b => b.onclick = async () => {
-    const { openRoutineEditor } = await import("./routines.js");
-    openRoutineEditor(routines.find(r => r.id === b.dataset.redit), async () => { invalidate("routines"); refresh(); });
-  });
-  content.querySelectorAll("[data-preplace]").forEach(b => b.onclick = () => openReplaceExercise(plans.find(p => p.id === b.dataset.preplace), refresh));
-  content.querySelectorAll("[data-pview]").forEach(b => b.onclick = () => openPlanPreview(plans.find(p => p.id === b.dataset.pview), routines, {
-    active: scheduled.has(b.dataset.pview),
-    onActivate: () => content.querySelector(`[data-activate="${CSS.escape(b.dataset.pview)}"]`)?.click()
-  }));
-  content.querySelectorAll("[data-pedit]").forEach(b => b.onclick = () => openPlanEditor(plans.find(p => p.id === b.dataset.pedit), routines, refresh));
-  content.querySelectorAll("[data-activate]").forEach(b => b.onclick = async () => {
-    const id = b.dataset.activate;
-    const target = plans.find(p => p.id === id);
-    if (scheduled.has(id)) {
-      // Désactiver : seul ce plan quitte le programme.
-      if (id === active && !await confirmDanger({
-        title: t("Désactiver ton plan en cours ?"),
-        message: t("« {plan} » ne s'affichera plus dans l'onglet Séance. Il reste dans tes plans avec son avancement : tu pourras le réactiver.", { plan: esc(target?.name || "") }),
-        cancelLabel: t("Garder mon plan en cours"), confirmLabel: t("Désactiver")
+  content.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => openPlanSheet(plans.find(p => p.id === b.dataset.plan)));
+
+  // ----- Actions d'un plan -----
+  const act = {
+    async activate(p) {
+      const id = p.id;
+      if (scheduled.has(id)) {
+        // Désactiver : seul ce plan quitte le programme.
+        if (id === active && !await confirmDanger({
+          title: t("Désactiver ton plan en cours ?"),
+          message: t("« {plan} » ne s'affichera plus dans l'onglet Séance. Il reste dans tes plans avec son avancement : tu pourras le réactiver.", { plan: esc(p.name || "") }),
+          cancelLabel: t("Garder mon plan en cours"), confirmLabel: t("Désactiver")
+        })) return;
+        await savePlans(plans, null, activeIds.filter(x => x !== id));
+        toast(t("Plan désactivé"));
+        return refresh();
+      }
+      await activatePlan(p, plans, activeIds, refresh);
+    },
+    view: (p) => openPlanPreview(p, routines, { active: scheduled.has(p.id), onActivate: () => act.activate(p) }),
+    edit: (p) => openPlanEditor(p, routines, refresh),
+    replace: (p) => openReplaceExercise(p, refresh),
+    async share(p) { (await import("./plan-share.js")).openPlanShare(p, routines, refresh); },
+    async send(p) {
+      const [{ planTemplateFrom }, { openSendModal }] = await Promise.all([import("./plan-share.js"), import("./gifts.js")]);
+      openSendModal("plan", p.name, planTemplateFrom(p, routines));
+    },
+    async shift(p) {
+      if (!confirm(t("Décaler ce plan d'une semaine ? Toutes les semaines suivantes sont repoussées de 7 jours."))) return;
+      await shiftPlan(p.id, 1);
+      toast(t("Plan décalé d'une semaine"));
+      refresh();
+    },
+    async del(p) {
+      const id = p.id;
+      if (!await confirmDanger({
+        title: id === active ? t("Supprimer ton plan en cours ?") : t("Supprimer ce plan ?"),
+        message: t("Le plan et son suivi (semaines, séances associées) seront effacés définitivement. Tes routines et tes séances sont conservées."),
+        items: [esc(p.name || ""), ...(id === active ? [planProgressLine(p, routines, workouts)] : [])],
+        cancelLabel: t("Garder le plan"), confirmLabel: t("Supprimer définitivement")
       })) return;
-      await savePlans(plans, null, activeIds.filter(x => x !== id));
-      toast(t("Plan désactivé"));
-      return refresh();
-    }
-    await activatePlan(target, plans, activeIds, refresh);
-  });
-  content.querySelectorAll("[data-pshift]").forEach(b => b.onclick = async () => {
-    if (!confirm(t("Décaler ce plan d'une semaine ? Toutes les semaines suivantes sont repoussées de 7 jours."))) return;
-    await shiftPlan(b.dataset.pshift, 1);
-    toast(t("Plan décalé d'une semaine"));
-    refresh();
-  });
-  content.querySelectorAll("[data-pdel]").forEach(b => b.onclick = async () => {
-    const id = b.dataset.pdel;
-    const gone = plans.find(p => p.id === id);
-    if (!await confirmDanger({
-      title: id === active ? t("Supprimer ton plan en cours ?") : t("Supprimer ce plan ?"),
-      message: t("Le plan et son suivi (semaines, séances associées) seront effacés définitivement. Tes routines et tes séances sont conservées."),
-      items: [esc(gone?.name || ""), ...(id === active ? [planProgressLine(gone, routines, workouts)] : [])],
-      cancelLabel: t("Garder le plan"), confirmLabel: t("Supprimer définitivement")
-    })) return;
-    if (gone?.shared_id) await db.deleteSharedPlan(gone.shared_id).catch(() => null);
-    await savePlans(plans.filter(p => p.id !== id), null, activeIds.filter(x => x !== id));
-    refresh();
-  });
+      if (p.shared_id) await db.deleteSharedPlan(p.shared_id).catch(() => null);
+      await savePlans(plans.filter(x => x.id !== id), null, activeIds.filter(x => x !== id));
+      refresh();
+    },
+    async official(p) { (await import("./admin.js")).publishPlanOfficial(p, routines, refresh); }
+  };
+
+  function openPlanSheet(p) {
+    if (!p) return;
+    const pos = planPosition(p);
+    const on = scheduled.has(p.id);
+    const rs = routinesOf(p);
+    const g = goalInfo(goalOfPlan(p));
+    const perWeek = Math.max(0, ...(p.blocks || []).map(blockSessionCount));
+    let acc = 0;
+    const chain = (p.blocks || []).map((b, i) => {
+      const from = acc + 1; acc += b.weeks || 0;
+      const cur = pos.status === "running" && pos.blockIndex === i;
+      return `<div class="chain-step ${cur ? "cur" : ""}"><b>${BLOCK_GOALS[blockGoal(b)]?.icon || "▦"}</b>${t("{n} sem.", { n: b.weeks })}</div>`;
+    }).join("");
+    openSheet({
+      icon: g.icon, title: p.name,
+      sub: [on ? statusOf(p) : "", tn(perWeek, "{n} séance/sem.", "{n} séances/sem.")].filter(Boolean).join(" · ")
+    }, (m) => {
+      m.insertAdjacentHTML("beforeend", `
+        <div class="chain">${chain}</div>
+        ${on && pos.status === "running" ? weekStripHtml(stripCells(p, new Date(), routines, workouts)) : ""}
+        ${rs.length ? `<div class="pick-grid">${rs.map(r => tileHtml({ attr: `data-redit="${esc(r.id)}"`, icon: "✏️", title: r.name, sub: tn((r.exercises || []).length, "{n} exo", "{n} exos") })).join("")}</div>` : ""}
+        ${actionsHtml([
+          ["activate", on ? "⏸" : "▶", on ? t("Arrêter") : t("Activer"), on ? "" : "primary"],
+          ["view", "🗓", t("Semaines")],
+          ["edit", "✏️", t("Modifier")],
+          rs.length ? ["replace", "🔁", t("Remplacer")] : null,
+          ["share", "🌍", t("Partager")],
+          ["send", "✉️", t("Envoyer")],
+          pos.status !== "done" ? ["shift", "⏭", t("+1 sem.")] : null,
+          ["del", "🗑", t("Supprimer"), "danger"],
+          db.isAdmin() ? ["official", "⭐", p.official_id ? t("MAJ officiel") : t("Officiel")] : null
+        ])}`);
+      m.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { closeModal(); act[b.dataset.act](p); });
+      m.querySelectorAll("[data-redit]").forEach(b => b.onclick = async () => {
+        closeModal();
+        const { openRoutineEditor } = await import("./routines.js");
+        openRoutineEditor(routines.find(r => r.id === b.dataset.redit), async () => { invalidate("routines"); refresh(); });
+      });
+    });
+  }
 }
 
 // ---------- Programmer un plan (sans désactiver les autres) ----------
@@ -1073,13 +1090,20 @@ export async function openReplaceExercise(plan, onDone = () => {}) {
   });
 }
 
-function openPlanEditor(plan, routines, onSaved) {
+async function openPlanEditor(plan, allRoutines, onSaved) {
+  // Séances proposées : celles de ce plan et de la bibliothèque, pas celles
+  // des autres plans (elles restent rangées avec leur plan).
+  const { plans: allPlans } = await getPlans();
+  const elsewhere = new Set(allPlans.filter(p => p.id !== plan?.id).flatMap(p => (p.blocks || []).flatMap(blockIds)));
+  const mine = new Set((plan?.blocks || []).flatMap(blockIds));
+  const routines = allRoutines.slice();
+  const pickable = () => routines.filter(r => mine.has(r.id) || !elsewhere.has(r.id));
   const nextMonday = (() => { const today = new Date(); today.setHours(0, 0, 0, 0); const d = mondayOf(today); if (d < today) d.setDate(d.getDate() + 7); return d; })();
   const state = plan ? JSON.parse(JSON.stringify(plan)) : {
     id: "", name: "", start_date: dayStr(nextMonday),
     blocks: [{ name: t("Bloc 1"), weeks: 4, days: {} }]
   };
-  openModal(`
+  const backdrop = openModal(`
     <h3>📅 ${plan ? t("Modifier le plan") : t("Nouveau plan")}</h3>
     <label>${t("Nom")}</label>
     <input id="pl-name" maxlength="60" value="${esc(state.name)}" placeholder="${t("ex : Prise de force 12 semaines")}">
@@ -1098,7 +1122,6 @@ function openPlanEditor(plan, routines, onSaved) {
         const b = state.blocks[+el.dataset.block];
         b.name = el.querySelector(".pl-bname").value.trim().slice(0, 40);
         b.weeks = Math.max(1, Math.min(52, parseInt(el.querySelector(".pl-bweeks").value, 10) || 1));
-        b.goal = el.querySelector(".pl-bgoal").value || "";
         const ad = el.querySelector(".pl-badapt");
         if (ad) b.adapt = ad.checked; else delete b.adapt;
       });
@@ -1114,26 +1137,23 @@ function openPlanEditor(plan, routines, onSaved) {
             <div><label>${t("Semaines")}</label><input class="pl-bweeks" type="number" min="1" max="52" value="${esc(b.weeks)}"></div>
             ${state.blocks.length > 1 ? `<button class="btn btn-sm btn-danger" data-bdel="${i}" style="width:auto;">✕</button>` : "<span></span>"}
           </div>
-          <label>${t("Objectif de ces semaines")}</label>
-          <select class="pl-bgoal">
-            <option value="">${blockGoal({ name: b.name }) && !b.goal ? t("Auto : {goal}", { goal: esc(t(BLOCK_GOALS[blockGoal({ name: b.name })].label)) }) : "—"}</option>
-            ${Object.entries(BLOCK_GOALS).map(([k, g]) => `<option value="${k}" ${b.goal === k ? "selected" : ""}>${g.icon} ${esc(t(g.label))}</option>`).join("")}
-          </select>
+          <div class="goal-pick">${Object.entries(BLOCK_GOALS).map(([k, g]) => `<button type="button" class="gf-chip ${b.goal === k ? "on" : ""}" data-bgoal="${i}:${k}">${g.icon} ${esc(t(g.label))}</button>`).join("")}</div>
           ${GOAL_RULES[b.goal] ? `<label class="pl-adapt"><input type="checkbox" class="pl-badapt" ${b.adapt !== false ? "checked" : ""}>
-            <span>${t("Adapter les séances à cet objectif")}<small class="muted">${esc(t(GOAL_RULES[b.goal].text))} · ${t("les mêmes routines servent à tous les blocs, inutile de les dupliquer.")}</small></span></label>`
-            : BLOCK_GOALS[blockGoal(b)] ? `<p class="muted" style="font-size:12px; margin:4px 0 0;">${esc(t(BLOCK_GOALS[blockGoal(b)].hint))}${!b.goal ? ` ${t("Choisis l'objectif pour adapter automatiquement séries, reps et charges.")}` : ""}</p>` : ""}
+            <span>${t("Adapter les séances à cet objectif")}<small class="muted">${esc(t(GOAL_RULES[b.goal].text))}</small></span></label>` : ""}
           <div class="pl-week">
             ${weekDows().map(dow => { const ids = dayIds(b.days?.[dow]); return `<button type="button" class="pl-day ${ids.length ? "on" : ""} ${ids.length > 1 ? "multi" : ""} ${pick && pick[0] === i && pick[1] === dow ? "sel" : ""}" data-pday="${i}:${dow}">
               <b>${esc(dowLabel(dow, "short"))}</b>${ids.length ? ids.map(id => `<small>${esc(shortName(id))}</small>`).join("") : `<small>${t("Repos")}</small>`}</button>`; }).join("")}
           </div>
-          ${pick && pick[0] === i ? `<div class="pl-pick">
-            <div class="pl-pick-title">${t("Séances du {day}", { day: esc(dowLabel(pick[1], "long")) })}</div>
-            <p class="muted pl-pick-help">${t("Coche une ou plusieurs séances (ex. matin et soir) ; l'ordre de sélection est l'ordre de la journée.")}</p>
-            <button type="button" data-pset="" class="${!dayIds(b.days?.[pick[1]]).length ? "cur" : ""}"><span>😴 ${t("Repos")}</span></button>
-            ${routines.map(r => { const k = dayIds(b.days?.[pick[1]]).indexOf(r.id); return `<button type="button" data-pset="${esc(r.id)}" class="${k >= 0 ? "cur" : ""}"><span>${k >= 0 ? `<b class="pl-order">${k + 1}</b> ` : ""}${esc(r.name)}</span><small>${tn((r.exercises || []).length, "{n} exercice", "{n} exercices")}</small></button>`; }).join("")}
-            <button type="button" class="pl-pick-ok" data-pdone>${t("OK")}</button>
+          ${pick && pick[0] === i ? `<div class="pl-pick-tiles">
+            <div class="tiles-head">${esc(dowLabel(pick[1], "long"))}<small>${tn(dayIds(b.days?.[pick[1]]).length, "{n} séance", "{n} séances")}</small></div>
+            <div class="pick-grid">
+              <button type="button" class="tile ${!dayIds(b.days?.[pick[1]]).length ? "on" : ""}" data-pset=""><span class="tile-ic">😴</span><span class="tile-t">${t("Repos")}</span></button>
+              <button type="button" class="tile add" data-pnew><span class="tile-ic">＋</span><span class="tile-t">${t("Nouvelle séance")}</span></button>
+              ${pickable().map(r => { const k = dayIds(b.days?.[pick[1]]).indexOf(r.id); return `<button type="button" class="tile ${k >= 0 ? "on" : ""}" data-pset="${esc(r.id)}">${k >= 0 ? `<span class="tile-badge">${k + 1}</span>` : ""}<span class="tile-ic">${mine.has(r.id) ? "📅" : "▤"}</span><span class="tile-t">${esc(r.name)}</span><span class="tile-s">${tn((r.exercises || []).length, "{n} exo", "{n} exos")}</span></button>`; }).join("")}
+            </div>
+            <button type="button" class="btn btn-primary btn-sm pl-pick-ok" data-pdone style="margin-top:10px;">${t("OK")}</button>
           </div>` : ""}
-          <p class="muted" style="font-size:12px; margin:6px 0 0;">${tn(blockSessionCount(b), "{n} séance par semaine", "{n} séances par semaine")} · ${t("Touche un jour pour choisir sa séance.")}</p>
+          <p class="muted" style="font-size:12px; margin:6px 0 0;">${tn(blockSessionCount(b), "{n} séance par semaine", "{n} séances par semaine")}</p>
           ${i > 0 ? `<button class="btn btn-sm btn-secondary" data-bcopy="${i}" style="margin-top:6px; width:auto;">${t("Copier la semaine du bloc précédent")}</button>` : ""}
         </div>`).join("");
       const total = state.blocks.reduce((n, b) => n + (b.weeks || 0), 0);
@@ -1159,7 +1179,32 @@ function openPlanEditor(plan, routines, onSaved) {
       });
       m.querySelectorAll("[data-bdel]").forEach(b => b.onclick = () => { readBlocks(); pick = null; state.blocks.splice(+b.dataset.bdel, 1); draw(); });
       m.querySelectorAll("[data-bcopy]").forEach(b => b.onclick = () => { readBlocks(); const i = +b.dataset.bcopy; state.blocks[i].days = JSON.parse(JSON.stringify(state.blocks[i - 1].days || {})); draw(); });
-      m.querySelectorAll(".pl-bgoal").forEach(sel => sel.onchange = () => { readBlocks(); draw(); });
+      m.querySelectorAll("[data-bgoal]").forEach(btn => btn.onclick = () => {
+        readBlocks();
+        const [bi, k] = btn.dataset.bgoal.split(":");
+        const blk = state.blocks[+bi];
+        blk.goal = blk.goal === k ? "" : k;
+        draw();
+      });
+      // Nouvelle séance créée depuis le plan : elle appartient au plan et
+      // se place directement sur le jour choisi.
+      m.querySelectorAll("[data-pnew]").forEach(btn => btn.onclick = async () => {
+        readBlocks();
+        const at = pick;
+        backdrop.dataset.locked = "1"; // l'éditeur de séance se ferme sans fermer le plan
+        const unlock = () => { delete backdrop.dataset.locked; window.removeEventListener("sc:modal-close", unlock); };
+        window.addEventListener("sc:modal-close", unlock);
+        const { openRoutineEditor } = await import("./routines.js");
+        let newId = null, saved = null;
+        await openRoutineEditor(null, async () => {
+          if (!newId) return;
+          routines.push({ id: newId, ...saved });
+          mine.add(newId);
+          const days = state.blocks[at[0]].days || (state.blocks[at[0]].days = {});
+          days[at[1]] = packDay([...dayIds(days[at[1]]), newId]);
+          draw();
+        }, { save: async (st) => { saved = JSON.parse(JSON.stringify(st)); newId = await db.saveRoutine(st, null); } });
+      });
       m.querySelectorAll(".pl-bweeks").forEach(inp => inp.oninput = () => { readBlocks(); m.querySelector("#pl-total").textContent = t("Durée totale : {n} semaine(s) (≈ {months} mois)", { n: totalWeeks(state), months: Math.round(totalWeeks(state) / 4.345 * 10) / 10 }); });
     };
     draw();
@@ -1175,7 +1220,7 @@ function openPlanEditor(plan, routines, onSaved) {
       state.name = m.querySelector("#pl-name").value.trim().slice(0, 60);
       state.start_date = m.querySelector("#pl-start").value || state.start_date;
       if (!state.name) { toast(t("Donne un nom au plan")); return; }
-      if (!state.blocks.some(b => blockSessionCount(b))) { toast(t("Place au moins une routine dans la semaine")); return; }
+      if (!state.blocks.some(b => blockSessionCount(b))) { toast(t("Place au moins une séance dans la semaine")); return; }
       if (totalWeeks(state) > 104) { toast(t("104 semaines maximum")); return; }
       // Plan en cours modifié : prévenir si des séances en disparaissent
       // ou si la date de début change (le suivi est recalculé).

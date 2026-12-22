@@ -4,7 +4,6 @@
 import * as db from "./db.js";
 import { weekSessions } from "./week-sessions.js";
 import { unlockAudio, playRestEnd, armLockSound, disarmLockSound, scheduleRestSound, cancelRestSound, restSoundScheduledFor, lockSoundMode } from "./sound.js";
-import { icon, segHtml } from "./icons.js";
 import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger, loadPct } from "./utils.js";
 import { getExercises, getRoutines, getWorkouts, getSetsForExercise, invalidate } from "./cache.js";
 import { openExerciseDetail } from "./exercise-detail.js";
@@ -149,107 +148,170 @@ export async function renderSeance(container) {
   }
 }
 
-const LS_START_MODE = "skullcrusher_start_mode"; // "routine" | "plan" | "repmax"
-let planWeekOffset = 0; // semaine du plan affichée (0 = semaine en cours)
+const LS_START_MODE = "skullcrusher_start_mode"; // "home" | "repmax"
 
-// Écran Séance sans séance en cours : deux onglets, « Routines » (démarrer
-// une routine) et « Plan en cours » (séances de la semaine du plan actif).
-// Le suivi détaillé du plan est dans Calendrier → Plan en cours ; routines
-// et plans se gèrent dans l'onglet Biblio.
+// Séance demandée depuis un autre onglet (fiche d'une séance) : lancée
+// dès que l'écran Aujourd'hui s'affiche.
+let pendingStart = null;
+export function startRoutineNow(routine) {
+  if (!routine) return;
+  if (localStorage.getItem(LS_KEY)) { toast(t("Termine d'abord ta séance en cours.")); return; }
+  pendingStart = routine;
+  try { localStorage.setItem(LS_START_MODE, "home"); } catch (_) {}
+  document.querySelector('.tab-btn[data-tab="today"]')?.click();
+}
+
+// Écran Aujourd'hui sans séance en cours, tout en tuiles : objectifs du
+// jour, grande tuile « séance du jour » (plan actif), séances de la
+// semaine, puis 4 tuiles : séance vide, mes séances, rep max, semaine.
 async function renderStartScreen(container) {
   const refreshAll = () => renderStartScreen(container);
-  const [allRoutines, workouts, firstPlanView, planIds] = await Promise.all([
+  if (pendingStart) {
+    const r = pendingStart; pendingStart = null;
+    container.innerHTML = `<div class="empty-state"><span class="num">···</span>${t("Chargement")}</div>`;
+    return startWorkout(r.id, r, null);
+  }
+  const [allRoutines, workouts, pv, planIds, plansMod] = await Promise.all([
     getRoutines(), getWorkouts(),
-    import("./plans.js").then(m => m.planSessionsHtml(planWeekOffset)).catch(e => { console.warn("[Skullcrusher] Plan indisponible", e); return null; }),
-    import("./plans.js").then(m => m.planRoutineIds()).catch(() => new Set())
+    import("./plans.js").then(m => m.planSessionsHtml(0)).catch(e => { console.warn("[Skullcrusher] Plan indisponible", e); return null; }),
+    import("./plans.js").then(m => m.planRoutineIds()).catch(() => new Set()),
+    import("./plans.js").catch(() => null)
   ]);
   if (!container.isConnected) return;
-  let planView = firstPlanView;
-  // Les séances des plans sont dans l'onglet « Plan en cours ».
   const routines = allRoutines.filter(r => !planIds.has(r.id));
-  let startMode = null;
-  try { startMode = localStorage.getItem(LS_START_MODE); } catch (_) {}
-  if (!["routine", "plan", "repmax"].includes(startMode)) startMode = planView?.sessions?.length ? "plan" : "routine";
+  let startMode = "home";
+  try { if (localStorage.getItem(LS_START_MODE) === "repmax") startMode = "repmax"; } catch (_) {}
   const weekCount = countThisWeek(workouts);
   container.innerHTML = `
     <h1 class="section-title">${t("Aujourd'hui")}</h1>
-    <div id="today-goals"></div>
-    <button class="week-link" id="week-hero">${t("Cette semaine")} : <b>${weekCount}</b> ${weekCount > 1 ? t("séances bouclées") : t("séance bouclée")} ›</button>
-    <div id="gift-inbox"></div>
-    <div id="start-tabs">${segHtml([["plan", t("Plan en cours"), "plan"], ["routine", t("Séance libre"), "workouts"], ["repmax", t("Rep max"), "trophy"]], startMode, "data-smode")}</div>
-    <div id="start-body"></div>
-  `;
-  container.querySelector("#week-hero").onclick = () => openWeekDetail(workouts, refreshAll);
-  // Objectifs du jour : tampons salle / cardio / alimentation.
-  import("./stamps.js").then(m => m.renderTodayGoals(container.querySelector("#today-goals"))).catch(e => console.warn("[Skullcrusher] Objectifs du jour", e));
+    <div id="start-body"></div>`;
   cleanupAbandonedWorkouts(workouts).then(n => { if (n && container.isConnected && !currentWorkout) refreshAll(); });
   const body = container.querySelector("#start-body");
-  import("./gifts.js").then(m => m.renderGiftInbox(container.querySelector("#gift-inbox"), refreshAll));
-  const draw = () => {
-    if (startMode === "repmax") return drawRepMaxTab(body);
-    if (startMode === "plan") {
-      body.innerHTML = (planView?.html || (planView?.parallels?.length ? "" : `<p class="muted">${t("Plan indisponible.")}</p>`)) +
-        (planView?.parallels || []).map((v, k) => v.html ? `<div class="plan-par" data-par-box="${k}">${v.html}</div>` : "").join("") +
-        `<button class="btn btn-secondary" id="manage-plans" style="margin-top:12px;">${icon("gear")}${t("Mes plans et programmes")}</button>`;
-      if (planView?.card?.bind) planView.card.bind(body, refreshAll);
-      // Cartes des plans en parallèle (décaler d'une semaine…), chacune dans sa section.
-      (planView?.parallels || []).forEach((v, k) => { const box = body.querySelector(`[data-par-box="${k}"]`); if (box && v.card?.bind) v.card.bind(box, refreshAll); });
-      // ‹ › : semaines précédentes / suivantes du plan.
-      body.querySelectorAll("[data-plan-week]").forEach(b => b.onclick = async () => {
-        const step = +b.dataset.planWeek;
-        planWeekOffset = step === 0 ? 0 : (planView?.weekOffset || 0) + step;
-        b.disabled = true;
-        planView = await import("./plans.js").then(m => m.planSessionsHtml(planWeekOffset)).catch(() => planView);
-        planWeekOffset = planView?.weekOffset || 0;
-        if (container.isConnected && startMode === "plan") draw();
-      });
-      const replaceBtn = body.querySelector("#plan-replace-ex");
-      if (replaceBtn) replaceBtn.onclick = async () => (await import("./plans.js")).openReplaceExercise(planView.plan, refreshAll);
-      // Séances du plan principal, puis des plans suivis en parallèle.
-      const bindSession = (el, view, s) => {
-        el.onclick = (e) => {
-          if (s.done && !confirm(t("{routine} est déjà faite cette semaine. La refaire ?", { routine: s.routine.name }))) return;
-          if (view.otherWeek && !s.done && !confirm(t("{routine} est prévue une autre semaine. La faire maintenant ?", { routine: s.routine.name }))) return;
-          startWorkout(s.routine.id, s.routine, e.currentTarget, { plan_id: view.plan.id, plan_week: view.week, plan_goal: view.goal || "", plan_adapt: view.adapt || "", plan_shown_week: view.shownWeek || view.week });
-        };
-      };
-      body.querySelectorAll("[data-plan-session]").forEach(el => bindSession(el, planView, planView.sessions[+el.dataset.planSession]));
-      body.querySelectorAll("[data-par-session]").forEach(el => {
-        const [k, i] = el.dataset.parSession.split(":").map(Number);
-        const view = planView.parallels?.[k];
-        if (view?.sessions[i]) bindSession(el, view, view.sessions[i]);
-      });
-      body.querySelector("#manage-plans").onclick = async () => (await import("./library.js")).openBiblio("plans");
-    } else {
-      // Séance libre : séance vide, ou une de ses routines.
-      body.innerHTML = `
-        <button class="free-empty" id="start-empty">
-          <span class="free-empty-plus">＋</span>
-          <span class="free-empty-text"><b>${t("Séance vide")}</b><small>${t("Ajoute tes exercices au fur et à mesure")}</small></span>
-        </button>
-        ${routines.length ? `<div class="free-head">${icon("routines")}${t("Depuis une routine")}</div>` : ""}
-        ${routines.map(r => `
-          <div class="card" style="cursor:pointer" data-start-routine="${r.id}">
-            <div class="card-title">${esc(r.name)}</div>
-            <div class="muted">${tn((r.exercises || []).length, "{n} exercice", "{n} exercices")}</div>
-          </div>
-        `).join("")}
-        ${routines.length === 0 ? `<p class="muted">${t("Pas encore de routine : crée-en une ou pioche dans Découvrir ci-dessous.")}</p>` : ""}
-        <button class="btn btn-secondary" id="manage-routines" style="margin-top:4px;">${icon("gear")}${t("Mes routines · Découvrir")}</button>`;
-      body.querySelector("#start-empty").onclick = (e) => startWorkout(null, null, e.currentTarget);
-      body.querySelectorAll("[data-start-routine]").forEach(el => {
-        el.onclick = (e) => startWorkout(el.dataset.startRoutine, routines.find(r => r.id === el.dataset.startRoutine), e.currentTarget);
-      });
-      body.querySelector("#manage-routines").onclick = async () => (await import("./library.js")).openBiblio("mine");
-    }
+  const setMode = (m) => { startMode = m; try { localStorage.setItem(LS_START_MODE, m); } catch (_) {} draw(); };
+
+  // Séances de la semaine : plan principal puis plans en parallèle.
+  const views = pv?.plan && pv.sessions ? [pv, ...(pv.parallels || [])] : (pv?.parallels || []);
+  const items = views.flatMap((v, k) => (v.sessions || []).map(s => ({ s, v, par: v !== pv })));
+  const todo = items.find(x => x.s.today && !x.s.done && !x.par) || items.find(x => x.s.today && !x.s.done)
+    || items.find(x => x.s.overdue && !x.s.done && !x.par);
+  const doneToday = !todo && items.find(x => x.s.today && x.s.done);
+  const goalOf = (v) => plansMod?.BLOCK_GOALS[v?.goal];
+  const startItem = (x, el) => {
+    const { s, v } = x;
+    if (s.done && !confirm(t("{routine} est déjà faite cette semaine. La refaire ?", { routine: s.routine.name }))) return;
+    startWorkout(s.routine.id, s.routine, el, { plan_id: v.plan.id, plan_week: v.week, plan_goal: v.goal || "", plan_adapt: v.adapt || "", plan_shown_week: v.shownWeek || v.week });
   };
-  container.querySelectorAll("[data-smode]").forEach(b => b.onclick = () => {
-    startMode = b.dataset.smode;
-    try { localStorage.setItem(LS_START_MODE, startMode); } catch (_) {}
-    container.querySelectorAll("[data-smode]").forEach(x => x.classList.toggle("active", x === b));
+
+  const heroHtml = () => {
+    if (todo) {
+      const g = goalOf(todo.v);
+      return `<button class="hero-tile" id="hero">
+        <span class="hero-kicker">${todo.s.today ? t("Séance du jour") : t("À rattraper")}</span>
+        <span class="hero-name">${esc(todo.s.routine.name)}</span>
+        <span class="hero-chips">${g ? `<span>${g.icon} ${esc(t(g.label))}</span>` : ""}<span>${tn((todo.s.routine.exercises || []).length, "{n} exo", "{n} exos")}</span>${todo.v.week ? `<span>${t("Sem. {w}", { w: todo.v.week })}</span>` : ""}</span>
+        <span class="hero-play">▶</span></button>`;
+    }
+    if (doneToday) return `<button class="hero-tile done" id="hero">
+        <span class="hero-kicker">${t("Séance du jour")}</span>
+        <span class="hero-name">${esc(doneToday.s.routine.name)}</span>
+        <span class="hero-play">✓</span></button>`;
+    if (pv?.plan) {
+      const pos = pv.card?.pos;
+      const kicker = pos?.status === "upcoming" ? t("Dans {n} j", { n: pos.startsIn }) : pos?.status === "done" ? t("Terminé") : t("Repos");
+      return `<button class="hero-tile rest" id="hero">
+        <span class="hero-kicker">${esc(pv.plan.name)}</span>
+        <span class="hero-name">${kicker}</span>
+        <span class="hero-play">${pos?.status === "done" ? "🎉" : "😴"}</span></button>`;
+    }
+    return `<button class="hero-tile empty" id="hero">
+        <span class="hero-kicker">${t("Plan")}</span>
+        <span class="hero-name">${t("Choisir un plan")}</span>
+        <span class="hero-play">＋</span></button>`;
+  };
+  const weekList = items.filter(x => x !== todo && x !== doneToday);
+  const weekHtml = () => weekList.length ? `
+    <div class="week-tiles">${weekList.map((x, i) => {
+      const { s } = x;
+      const mark = s.done ? "✓" : s.overdue ? "↺" : x.par ? "⇉" : "📅";
+      const day = s.done || !s.dow ? "" : new Date(2024, 0, s.dow).toLocaleDateString(locale(), { weekday: "short" });
+      return `<button type="button" class="tile small ${s.done ? "done" : ""}" data-week-item="${i}">
+        <span class="tile-ic">${mark}</span>
+        <span class="tile-t">${esc(s.routine.name)}</span>
+        <span class="tile-s">${esc(day)}</span></button>`;
+    }).join("")}</div>` : "";
+
+  const draw = () => {
+    if (startMode === "repmax") {
+      body.innerHTML = `<button class="back-tile" id="rm-back">‹ ${t("Aujourd'hui")}</button><div id="rm-body"></div>`;
+      body.querySelector("#rm-back").onclick = () => setMode("home");
+      return drawRepMaxTab(body.querySelector("#rm-body"));
+    }
+    body.innerHTML = `
+      <div id="gift-inbox"></div>
+      ${pv?.card?.shiftHtml ? `<div id="plan-shift-box">${pv.card.shiftHtml}</div>` : ""}
+      ${heroHtml()}
+      ${weekHtml()}
+      <div class="tile-grid g4">
+        <button type="button" class="tile add small" id="start-empty"><span class="tile-ic">＋</span><span class="tile-t">${t("Libre")}</span></button>
+        <button type="button" class="tile small" id="pick-routine"><span class="tile-ic">▤</span><span class="tile-t">${t("Séances")}</span></button>
+        <button type="button" class="tile small" id="go-repmax"><span class="tile-ic">🏆</span><span class="tile-t">${t("Rep max")}</span></button>
+        <button type="button" class="tile small" id="week-hero"><span class="tile-big">${weekCount}</span><span class="tile-t">${t("Semaine")}</span></button>
+      </div>
+      <div id="today-goals"></div>`;
+    import("./stamps.js").then(m => m.renderTodayGoals(body.querySelector("#today-goals"))).catch(e => console.warn("[Skullcrusher] Objectifs du jour", e));
+    import("./gifts.js").then(m => m.renderGiftInbox(body.querySelector("#gift-inbox"), refreshAll));
+    const shiftBox = body.querySelector("#plan-shift-box");
+    if (shiftBox && pv.card?.bind) pv.card.bind(shiftBox, refreshAll);
+    body.querySelector("#hero").onclick = async (e) => {
+      if (todo) return startItem(todo, e.currentTarget);
+      if (doneToday) return startItem(doneToday, e.currentTarget);
+      (await import("./library.js")).openBiblio("plans");
+    };
+    body.querySelectorAll("[data-week-item]").forEach(el => el.onclick = (e) => {
+      const x = weekList[+el.dataset.weekItem];
+      if (!x.s.today && !x.s.done && !x.s.overdue && !confirm(t("{routine} est prévue un autre jour. La faire maintenant ?", { routine: x.s.routine.name }))) return;
+      startItem(x, e.currentTarget);
+    });
+    body.querySelector("#start-empty").onclick = (e) => startWorkout(null, null, e.currentTarget);
+    body.querySelector("#pick-routine").onclick = () => openRoutinePicker(routines, allRoutines.filter(r => planIds.has(r.id)));
+    body.querySelector("#go-repmax").onclick = () => setMode("repmax");
+    body.querySelector("#week-hero").onclick = () => openWeekDetail(workouts, refreshAll);
+  };
+  draw();
+}
+
+// Mes séances : feuille de tuiles triées par objectif (+ séances des plans).
+async function openRoutinePicker(routines, planRoutines) {
+  const { routineGoal, goalInfo, tileHtml, openSheet, GOALS } = await import("./tiles.js");
+  let goal = "";
+  const PLAN = "__plan";
+  const gOf = (r) => routineGoal(r) || "autre";
+  openSheet({ icon: "📋", title: t("Mes séances") }, (m) => {
+    const draw = () => {
+      const present = [...new Set(routines.map(gOf))].sort((a, b) => (Object.keys(GOALS).indexOf(a) + 1 || 99) - (Object.keys(GOALS).indexOf(b) + 1 || 99));
+      const list = goal === PLAN ? planRoutines : routines.filter(r => !goal || gOf(r) === goal);
+      const chip = (k, label) => `<button class="gf-chip ${goal === k ? "on" : ""}" data-pk-goal="${k}">${label}</button>`;
+      const showChips = present.length > 1 || planRoutines.length;
+      m.querySelector("#pk-body").innerHTML = `
+        ${showChips ? `<div class="goal-filter">${chip("", t("Tous"))}${present.length > 1 ? present.map(g => chip(g, `${goalInfo(g).icon} ${esc(t(goalInfo(g).label))}`)).join("") : ""}${planRoutines.length ? chip(PLAN, `📅 ${t("Plans")}`) : ""}</div>` : ""}
+        <div class="pick-grid">
+          <button type="button" class="tile add" id="pk-new"><span class="tile-ic">＋</span><span class="tile-t">${t("Créer")}</span></button>
+          ${list.map(r => tileHtml({ attr: `data-pk="${esc(r.id)}"`, icon: goalInfo(routineGoal(r)).icon, title: r.name, sub: tn((r.exercises || []).length, "{n} exo", "{n} exos") })).join("")}
+        </div>`;
+      m.querySelectorAll("[data-pk-goal]").forEach(b => b.onclick = () => { goal = b.dataset.pkGoal; draw(); });
+      m.querySelectorAll("[data-pk]").forEach(b => b.onclick = (e) => {
+        const r = [...routines, ...planRoutines].find(x => x.id === b.dataset.pk);
+        closeModal();
+        startWorkout(r.id, r, null);
+      });
+      m.querySelector("#pk-new").onclick = async () => {
+        closeModal();
+        (await import("./routines.js")).openRoutineEditor(null, async () => { invalidate("routines"); renderSeance(document.getElementById("view")); });
+      };
+    };
+    m.insertAdjacentHTML("beforeend", `<div id="pk-body"></div>`);
     draw();
   });
-  draw();
 }
 
 // Onglet REP MAX : méthode (directe ou Lombardi) et exercices à tester.
@@ -275,7 +337,6 @@ async function drawRepMaxTab(body) {
   if (!body.isConnected) return;
   body.innerHTML = `
     <div class="rm-tab">
-      <p class="muted" style="margin-top:0;">${t("Teste ta charge maximale (RM) sur les exercices de ton choix. Elle s'affiche dans la fiche de chaque exercice et sert à te proposer des charges. Cette séance ne compte pas dans tes statistiques.")}</p>
       <div class="rm-methods">
         ${rmMod.RM_METHODS.map(m => `<button class="rm-method ${m === rmMethod ? "active" : ""}" data-rm-method="${m}">
           <b>${rmMod.methodName(m)}</b>
