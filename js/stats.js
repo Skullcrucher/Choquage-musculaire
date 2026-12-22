@@ -86,7 +86,7 @@ export function setProgressTab(tab) { statsTab = tab; }
 export async function renderStats(container) {
   container.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-      <h1 class="section-title">${t("Progrès")}</h1>
+      <h1 class="section-title">${t("Calendrier")}</h1>
       ${statsTab === "general" ? `<button class="btn btn-sm btn-primary share-btn" id="share-stats" style="width:auto;">📸 ${t("Partager")}</button>` : ""}
     </div>
     ${segHtml([["history", t("Historique"), "history"], ["general", t("Stats"), "general"], ["plan", t("Plan en cours"), "plan"]], statsTab, "data-stab")}

@@ -12,7 +12,6 @@ import { t, tn } from "./i18n.js";
 export function routineGiftData(r) {
   return {
     name: r.name, description: r.description || "", level: r.level || "", goal: r.goal || "",
-    playlist_url: r.playlist_url || "",
     exercises: (r.exercises || []).map(({ target_kg, ...e }) => e)
   };
 }
@@ -31,7 +30,7 @@ export async function openSendModal(kind, name, data) {
         <label class="list-row" style="cursor:pointer;">
           <span class="list-row-title">${esc(profiles[f.other_uid]?.display_name || t("Utilisateur"))}</span>
           <input type="checkbox" data-gf="${esc(f.other_uid)}" style="width:auto;">
-        </label>`).join("") : `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Feed → Amis.")}</p>`}
+        </label>`).join("") : `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Palmarès → Mes amis.")}</p>`}
     </div>
     <div class="btn-row" style="margin-top:14px;">
       <button class="btn btn-secondary" id="gift-cancel">${t("Annuler")}</button>

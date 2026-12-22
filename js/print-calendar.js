@@ -19,7 +19,7 @@ const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const fmtMin = (m) => !m ? "" : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
 
 // État gardé d'une ouverture à l'autre (mois, options, amis cochés).
-const state = { month: null, mine: true, planned: true, friends: new Set(), friendsLoaded: false };
+const state = { month: null, mine: true, planned: true, stamps: true, friends: new Set(), friendsLoaded: false };
 
 export async function openPrintCalendar(month = new Date()) {
   state.month = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -34,9 +34,10 @@ export async function openPrintCalendar(month = new Date()) {
   window.addEventListener("popstate", close);
 
   const me = db.getCurrentUser();
-  const [myWorkouts, friendships, myProfile, planCtx] = await Promise.all([
+  const [myWorkouts, friendships, myProfile, planCtx, stampsMod, nutrition] = await Promise.all([
     getWorkouts().catch(() => []), db.listFriendships().catch(() => []),
-    db.getProfile(me?.uid).catch(() => null), loadPlan()
+    db.getProfile(me?.uid).catch(() => null), loadPlan(),
+    import("./stamps.js").catch(() => null), import("./nutrition.js").then(m => m.getNutrition(true)).catch(() => null)
   ]);
   // Celui qui imprime : son pseudo (jamais « moi »).
   const myName = myProfile?.display_name || me?.displayName || t("Mon calendrier");
@@ -89,6 +90,9 @@ export async function openPrintCalendar(month = new Date()) {
       const g = planCtx.BLOCK_GOALS[planCtx.blockGoal(pos.block)];
       return `<div class="pc-week"><b>${t("Sem. {n}", { n: pos.week })}</b>${g ? `<span>${g.icon} ${esc(t(g.label))}</span>` : ""}${pos.block?.name && (!g || pos.block.name.trim().toLowerCase() !== t(g.label).toLowerCase()) ? `<small>${esc(pos.block.name)}</small>` : ""}</div>`;
     };
+    // Tampons : objectifs remplis (pleins) et zones à tamponner à la main.
+    const stampMap = stampsMod ? stampsMod.stampsByDay(myWorkouts, nutrition, from, to) : new Map();
+    const stampZone = (k) => stampsMod ? `<div class="pc-stamps">${stampsMod.STAMP_KINDS.map(x => `<span class="pc-stamp ${stampMap.get(k)?.[x.key] ? "on" : ""}" title="${esc(t(x.label))}">${x.icon}</span>`).join("")}</div>` : "";
     const counts = { me: 0, plan: 0 };
     byDay.forEach(list => list.forEach(e => { counts[e.who] = (counts[e.who] || 0) + 1; }));
     const title = state.month.toLocaleDateString(locale(), { month: "long", year: "numeric" });
@@ -107,11 +111,12 @@ export async function openPrintCalendar(month = new Date()) {
         <div class="pc-opts">
           <label><input type="checkbox" id="pc-mine" ${state.mine ? "checked" : ""}> ${t("Mes séances faites")}</label>
           ${planCtx ? `<label><input type="checkbox" id="pc-planned" ${state.planned ? "checked" : ""}> ${t("Séances prévues (plan)")}</label>` : ""}
+          <label><input type="checkbox" id="pc-stamps" ${state.stamps ? "checked" : ""}> ${t("Zones à tamponner")}</label>
         </div>
         ${friends.length ? `<div class="pc-friends"><span class="muted">${t("Amis :")}</span>
           ${friends.map(f => `<button type="button" class="pc-friend ${state.friends.has(f.uid) ? "on" : ""}" data-pc-friend="${esc(f.uid)}" style="--c:${f.color}">${esc(f.name)}</button>`).join("")}
         </div>
-        <p class="muted pc-help">${t("Seules les séances que tes amis partagent (amis ou communauté) apparaissent.")}</p>` : `<p class="muted pc-help">${t("Ajoute des amis pour voir aussi leurs séances.")}</p>`}
+        <p class="muted pc-help">${t("Seules les séances que tes amis leur montrent apparaissent.")}</p>` : `<p class="muted pc-help">${t("Ajoute des amis pour voir aussi leurs séances.")}</p>`}
         <p class="muted pc-help">${t("Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).")} <span id="pc-status"></span></p>
       </div>
       <div class="pc-sheet">
@@ -121,6 +126,7 @@ export async function openPrintCalendar(month = new Date()) {
             ${state.mine || state.planned ? `<span><i style="background:${ME_COLOR}"></i>${esc(myName)}${counts.me ? ` (${counts.me})` : ""}</span>` : ""}
             ${state.planned && planCtx ? `<span><i class="pc-dash" style="border-color:${ME_COLOR}"></i>${t("Prévue")}</span>` : ""}
             ${picked.map(f => `<span><i style="background:${f.color}"></i>${esc(f.name)}${counts[f.uid] ? ` (${counts[f.uid]})` : ""}</span>`).join("")}
+            ${state.stamps && stampsMod ? `<span class="pc-legend-stamps">${stampsMod.STAMP_KINDS.map(x => `${x.icon} ${esc(t(x.label))}`).join(" · ")} — ${t("tamponne tes objectifs remplis")}</span>` : ""}
           </div>
         </header>
         <div class="pc-grid ${planCtx ? "with-weeks" : ""}">
@@ -132,6 +138,7 @@ export async function openPrintCalendar(month = new Date()) {
             return `<div class="pc-day ${out ? "out" : ""} ${k === todayK ? "today" : ""}">
               <div class="pc-num">${d.getDate()}</div>
               ${list.map(e => `<div class="pc-entry ${e.planned ? "planned" : ""}" style="--c:${e.color}"><span>${e.planned ? `${t("Prévu")} : ` : ""}${esc(e.text)}</span>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</div>`).join("")}
+              ${state.stamps && !out ? stampZone(k) : ""}
             </div>`;
           }).join("")}`).join("")}
         </div>
@@ -142,6 +149,7 @@ export async function openPrintCalendar(month = new Date()) {
     root.querySelector("#pc-print").onclick = () => window.print();
     root.querySelectorAll("[data-pc-step]").forEach(b => b.onclick = () => { state.month = new Date(y, m + +b.dataset.pcStep, 1); draw(); });
     root.querySelector("#pc-mine").onchange = (e) => { state.mine = e.target.checked; draw(); };
+    root.querySelector("#pc-stamps").onchange = (e) => { state.stamps = e.target.checked; draw(); };
     const pl = root.querySelector("#pc-planned");
     if (pl) pl.onchange = (e) => { state.planned = e.target.checked; draw(); };
     root.querySelectorAll("[data-pc-friend]").forEach(b => b.onclick = () => {

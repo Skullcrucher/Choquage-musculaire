@@ -53,7 +53,7 @@ export async function editOfficialPlanAsCopy(p, onDone) {
     const { plans, active } = await getPlans();
     await savePlans(plans.map(x => x.id === plan.id ? { ...x, official_id: p.id, description: p.description || "", level: p.level || "", goal: p.goal || "" } : x), active);
     closeModal();
-    toast(t("Copie ajoutée dans Biblio → Mes plans : modifie-la puis touche « Publier (officiel) »."), 5000);
+    toast(t("Copie ajoutée dans Plans → Mes plans : modifie-la puis touche « Publier (officiel) »."), 5000);
     onDone?.();
   } catch (e) { toast(e.message || t("Impossible d'enregistrer")); }
 }

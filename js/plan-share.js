@@ -76,7 +76,7 @@ export async function openPlanShare(plan, routines, onDone = () => {}) {
         <label class="list-row" style="cursor:pointer;">
           <span class="list-row-title">${esc(profiles[f.other_uid]?.display_name || t("Utilisateur"))}</span>
           <input type="checkbox" data-pf="${esc(f.other_uid)}" ${selected.has(f.other_uid) ? "checked" : ""} style="width:auto;">
-        </label>`).join("") : `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Feed → Amis.")}</p>`;
+        </label>`).join("") : `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Palmarès → Mes amis.")}</p>`;
       box.querySelectorAll("[data-pf]").forEach(cb => cb.onchange = () => { if (cb.checked) selected.add(cb.dataset.pf); else selected.delete(cb.dataset.pf); });
     };
     m.querySelectorAll("[data-pvis]").forEach(c => c.onclick = () => { visibility = c.dataset.pvis; draw(); });
@@ -125,7 +125,7 @@ export function startFieldHtml() {
     <label style="display:block; margin-top:12px;">${t("Début du plan")}
       <input type="date" id="plan-start-add" value="${nextMondayStr()}">
     </label>
-    <p class="muted" style="font-size:12px; margin:4px 0 0;">${t("Déjà commencé ? Mets une date passée, puis associe tes séances déjà faites dans Progrès → Plan en cours.")}</p>`;
+    <p class="muted" style="font-size:12px; margin:4px 0 0;">${t("Déjà commencé ? Mets une date passée, puis associe tes séances déjà faites dans Calendrier → Plan en cours.")}</p>`;
 }
 export const readStartField = (m) => /^\d{4}-\d{2}-\d{2}$/.test(m.querySelector("#plan-start-add")?.value || "") ? m.querySelector("#plan-start-add").value : null;
 

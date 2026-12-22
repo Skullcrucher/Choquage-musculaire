@@ -299,7 +299,7 @@ export async function todayPlanCard({ compact = false, planId = null } = {}) {
   let body;
   let routine = null;
   if (pos.status === "upcoming") body = `<p class="muted" style="margin:0;">${t("Le plan commence dans {n} jour(s).", { n: pos.startsIn })}</p>`;
-  else if (pos.status === "done") body = `<p class="muted" style="margin:0;">🎉 ${t("Plan terminé ! Crée le suivant dans Biblio → Mes plans.")}</p>`;
+  else if (pos.status === "done") body = `<p class="muted" style="margin:0;">🎉 ${t("Plan terminé ! Crée le suivant dans Plans → Mes plans.")}</p>`;
   else {
     // Séance du jour : la prochaine de la file (ordre du plan, en tenant
     // compte de celles déjà faites), ou une séance en retard à rattraper.
@@ -491,8 +491,8 @@ export async function planSessionsHtml(weekOffset = 0) {
     .map((p, k) => planView(p, weekOffset, { parallel: k })));
   if (!plan) {
     return { html: parallels.length ? "" : plans.length
-      ? `<div class="empty-state"><span class="num">📅</span>${t("Aucun plan actif.")}<br><span class="muted">${t("Active un plan dans Biblio → Mes plans.")}</span></div>`
-      : `<div class="empty-state"><span class="num">📅</span>${t("Pas encore de plan.")}<br><span class="muted">${t("Crée ou importe un plan dans Biblio → Mes plans.")}</span></div>`, sessions: [], parallels };
+      ? `<div class="empty-state"><span class="num">📅</span>${t("Aucun plan actif.")}<br><span class="muted">${t("Active un plan dans Plans → Mes plans.")}</span></div>`
+      : `<div class="empty-state"><span class="num">📅</span>${t("Pas encore de plan.")}<br><span class="muted">${t("Crée ou importe un plan dans Plans → Mes plans.")}</span></div>`, sessions: [], parallels };
   }
   return { ...(await planView(plan, weekOffset)), parallels };
 }
@@ -624,7 +624,7 @@ export async function renderPlanTracking(content, { onOpenWorkout } = {}) {
   const [{ plans, active }, routines, workouts] = await Promise.all([getPlans(), getRoutines(), getWorkouts()]);
   if (!content.isConnected) return;
   if (!plans.length) {
-    content.innerHTML = `<div class="empty-state"><span class="num">📅</span>${t("Pas encore de plan.")}<br><span class="muted">${t("Crée ou importe un plan dans Biblio → Mes plans.")}</span></div>`;
+    content.innerHTML = `<div class="empty-state"><span class="num">📅</span>${t("Pas encore de plan.")}<br><span class="muted">${t("Crée ou importe un plan dans Plans → Mes plans.")}</span></div>`;
     return;
   }
   const plan = plans.find(p => p.id === trackedPlanId) || plans.find(p => p.id === active) || plans[plans.length - 1];

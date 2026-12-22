@@ -466,8 +466,7 @@ export async function openPlanImport(onDone) {
             ...r,
             description: r.description || existing?.description || "",
             level: r.level || existing?.level || "",
-            goal: r.goal || existing?.goal || "",
-            playlist_url: existing?.playlist_url || ""
+            goal: r.goal || existing?.goal || ""
           }, existing?.id || null);
         }
         invalidate("routines");

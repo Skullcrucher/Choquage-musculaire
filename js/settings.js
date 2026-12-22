@@ -109,13 +109,12 @@ export async function renderReglages(container) {
       <button class="btn btn-secondary" id="signout-btn" style="margin-top:10px;">${t("Se déconnecter")}</button>
     </div>
 
-    ${db.isAdmin() ? `<div class="card" id="admin-card" data-icon="trophy" data-sub="${esc(t("Contenus officiels, défi de la semaine"))}">
+    ${db.isAdmin() ? `<div class="card" id="admin-card" data-icon="trophy" data-sub="${esc(t("Contenus officiels"))}">
       <div class="card-title">🛡️ ${t("Administrateur")}</div>
       <p class="muted" style="margin-top:0;">${t("Ce compte ({email}) a les droits d'administration. Ce que tu peux faire :", { email: esc(db.ADMIN_EMAIL) })}</p>
       <ul class="muted" style="font-size:13px; padding-left:18px; line-height:1.6; margin:0;">
-        <li>${t("Feed → Défis : choisir et modifier le défi de la semaine (et préparer celui de la semaine suivante).")}</li>
-        <li>${t("Biblio → Découvrir : modifier une séance officielle, modifier ou retirer un programme officiel.")}</li>
-        <li>${t("Biblio → Mes routines / Mes plans : « Publier (officiel) » diffuse une routine ou un plan à tout le monde.")}</li>
+        <li>${t("Plans → Découvrir : modifier une séance officielle, modifier ou retirer un programme officiel.")}</li>
+        <li>${t("Plans → Mes routines / Mes plans : « Publier (officiel) » diffuse une routine ou un plan à tout le monde.")}</li>
         <li>${t("Sur ordinateur, l'éditeur de routines s'affiche en grand pour aller plus vite.")}</li>
       </ul>
     </div>` : ""}
@@ -124,30 +123,6 @@ export async function renderReglages(container) {
       <div class="card-title">${t("Signalements")}</div>
       <div id="reports-list"><p class="muted">${t("Chargement…")}</p></div>
     </div>` : ""}
-
-    <div class="card" id="spotify-card" data-icon="music" data-sub="${esc(t("Son du record, bande-son des séances"))}">
-      <div class="card-title">Spotify</div>
-      <p class="muted" style="margin-top:0;">${t("Connecte ton compte pour proposer automatiquement le morceau en cours comme « son du record » et joindre la bande-son de tes séances (morceaux écoutés pendant l'entraînement).")} <a href="privacy.html" style="color:var(--text);">${t("Données utilisées")}</a></p>
-      <p class="muted" style="font-size:12px;">${t("Sur Apple Music ou Deezer ? Choisis ton service dans ton profil (🏆 Exercices phares & 🎧 musique) : liens, lecteurs et recherche des sons partagés s'adaptent. La connexion automatique ci-dessous n'existe que pour Spotify.")}</p>
-      <p class="muted" id="spotify-status" style="font-size:13px;"></p>
-      <button class="btn btn-secondary btn-sm" id="spotify-btn"></button>
-      <details id="spotify-own" style="margin-top:12px;">
-        <summary style="cursor:pointer; font-weight:600;">${t("Utiliser ma propre app Spotify")}</summary>
-        <p class="muted" style="font-size:13px;">${t("L'app Spotify partagée est limitée par Spotify à quelques comptes. Avec ta propre app (gratuite, 5 minutes, <b>compte Spotify Premium requis</b>), tu te connectes sans attendre personne :")}</p>
-        <ol class="muted" style="font-size:13px; padding-left:20px; line-height:1.5;">
-          <li>${t("Ouvre {link}, connecte-toi, puis <b>Create app</b>.", { link: `<a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:var(--text);">developer.spotify.com/dashboard</a>` })}</li>
-          <li>${t("Nom et description au choix. Dans <b>Redirect URIs</b>, colle exactement :")}
-            <div style="display:flex; gap:6px; margin:6px 0;"><input id="spotify-redirect" readonly style="font-size:12px;"><button class="btn btn-secondary btn-sm" id="spotify-copy" style="width:auto;">${t("Copier")}</button></div></li>
-          <li>${t("Coche <b>Web API</b>, accepte les conditions, <b>Save</b>.")}</li>
-          <li>${t("Dans <b>Settings</b>, copie le <b>Client ID</b> et colle-le ici :")}</li>
-        </ol>
-        <div style="display:flex; gap:6px;">
-          <input id="spotify-client-id" placeholder="${t("Client ID (32 caractères)")}" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <button class="btn btn-primary btn-sm" id="spotify-client-save" style="width:auto;">OK</button>
-        </div>
-        <p class="muted" id="spotify-client-info" style="font-size:12px; margin:6px 0 0;"></p>
-      </details>
-    </div>
 
     <div class="card" id="body-card" data-icon="flame" data-sub="${esc(t("Sexe, âge, taille et poids"))}">
       <div class="card-title">${t("Calories")}</div>
@@ -186,7 +161,7 @@ export async function renderReglages(container) {
 
     <div class="card" data-icon="timer" data-sub="${esc(t("Notifications, RPE, rappel, type de série"))}">
       <div class="card-title">${t("Minuteur de repos")}</div>
-      <p class="muted" style="margin-top:0;">${t("Reçois une notification à la fin du repos, même si tu es passé sur une autre app (Spotify...) ou que l'écran est verrouillé. Sur iPhone, il faut utiliser l'app ajoutée à l'écran d'accueil. La durée par défaut se règle par exercice, dans la bibliothèque ci-dessous.")}</p>
+      <p class="muted" style="margin-top:0;">${t("Reçois une notification à la fin du repos, même si tu es passé sur une autre app ou que l'écran est verrouillé. Sur iPhone, il faut utiliser l'app ajoutée à l'écran d'accueil. La durée par défaut se règle par exercice, dans la bibliothèque ci-dessous.")}</p>
       <div class="list-row" style="cursor:default;">
         <div class="list-row-title">${t("Notifications de fin de repos")}</div>
         <label class="switch">
@@ -238,11 +213,6 @@ export async function renderReglages(container) {
           <span class="switch-track"></span>
         </label>
       </div>
-      <label>⏰ ${t("Rappel si la séance reste ouverte")}</label>
-      <select id="reminder-min">
-        ${[0, 45, 60, 90, 120].map(m => `<option value="${m}">${m ? t("Après {t} sans nouvelle série", { t: m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h` }) : t("Désactivé")}</option>`).join("")}
-      </select>
-      <p class="muted" style="font-size:12px; margin:4px 0 0;">${t("Pour ne pas oublier de terminer une séance : un bandeau discret dans l'app et, si les notifications sont activées, une notification app fermée. Rien pendant que tu t'entraînes.")}</p>
       <label>${t("Type des nouvelles séries")}</label>
       <select id="default-set-type">
         <option value="failure" ${defaultSetType() === "failure" ? "selected" : ""}>💀 ${t("Échec")}</option>
@@ -299,7 +269,6 @@ export async function renderReglages(container) {
   makeCollapsible(container);
   bindLangPicker(container, "settings-lang");
 
-  setupSpotifyCard(container);
   if (db.isAdmin()) renderReports(container);
   setupBodyCard(container);
   container.querySelector("#view-public-profile").onclick = () => openProfile(getUser()?.uid);
@@ -365,16 +334,6 @@ export async function renderReglages(container) {
     if (btn.isConnected) { btn.disabled = false; btn.textContent = t("Supprimer toutes mes séances"); }
   };
 
-  import("./workout-reminder.js").then(m => {
-    const sel = container.querySelector("#reminder-min");
-    if (!sel) return;
-    sel.value = String(m.reminderMinutes());
-    sel.onchange = () => {
-      m.setReminderMinutes(parseInt(sel.value, 10));
-      try { const st = JSON.parse(localStorage.getItem("skullcrusher_active_workout_state") || "null"); if (localStorage.getItem("skullcrusher_active_workout_id") && st) m.armReminder(st); } catch (_) {}
-      toast(sel.value === "0" ? t("Rappel désactivé") : t("Rappel enregistré"));
-    };
-  }).catch(() => null);
   container.querySelector("#stats-scope").onchange = (e) => {
     setStatsAppOnly(e.target.value === "app");
     db.updatePublicProfile({ stats_scope: e.target.value }).catch(() => null); // suit sur tes autres appareils
@@ -560,12 +519,12 @@ export async function renderReglages(container) {
           ${stats.workoutsSkippedDeleted ? `<p class="muted">🗑️ ${t("{n} séance(s) que tu avais supprimée(s) ignorée(s).", { n: stats.workoutsSkippedDeleted })}</p>` : ""}
           ${stats.absurdWeights ? `<p style="color:var(--orange)">⚠️ ${t("{n} charge(s) incohérente(s) (ex. plusieurs milliers de kg) non importée(s) : les séries sont gardées sans le poids.", { n: stats.absurdWeights })}</p>` : ""}
           ${stats.skippedProgramme ? `<p style="color:var(--orange)">📋 ${t("{n} séance(s) sans aucune charge sur des exercices à barre, haltères ou machine ignorée(s) : elles ressemblent à un programme, pas à des séances réalisées.", { n: stats.skippedProgramme })}</p>` : ""}
-          ${stats.skippedFuture ? `<p style="color:var(--orange)">📅 ${t("{n} séance(s) datée(s) dans le futur ignorée(s) : un historique ne contient que des séances déjà faites (pour un programme, utilise Biblio → Importer un plan).", { n: stats.skippedFuture })}</p>` : ""}
+          ${stats.skippedFuture ? `<p style="color:var(--orange)">📅 ${t("{n} séance(s) datée(s) dans le futur ignorée(s) : un historique ne contient que des séances déjà faites (pour un programme, utilise Plans → Importer un plan).", { n: stats.skippedFuture })}</p>` : ""}
           ${stats.rowsTotal && !stats.rowsWithWeight ? `<p style="color:var(--red)">⚠️ ${stats.weightColumn
             ? t("Aucune charge dans ce fichier : la colonne des poids est vide. Les séances sont importées, mais sans kilos (tonnage et 1RM à zéro).")
             : t("Aucune colonne de charge (weight_kg ou weight_lbs) dans ce fichier : les séances sont importées sans kilos (tonnage et 1RM à zéro).")}</p>` : ""}
           ${stats.errors ? `<p style="color:var(--red)">${t("Une partie de l'import a échoué{detail}. Relance l'import : ce qui est déjà enregistré sera ignoré.", { detail: stats.lastError ? ` (${esc(stats.lastError)})` : "" })}</p>` : ""}
-          <p class="muted">${t("Tes séances importées sont privées. Ouvre une séance dans l'Historique pour la partager sur le feed.")}</p>
+          <p class="muted">${t("Tes séances importées sont privées. Ouvre une séance dans le Calendrier pour la montrer à tes amis.")}</p>
         `;
       }
       invalidateStatsCache();
@@ -630,7 +589,7 @@ async function checkMuscleGroups(container) {
           </label>`).join("")}
       </div>` : `<p class="muted" style="margin-top:0;">${t("Aucun groupe à corriger parmi les exercices que tu peux modifier.")}</p>`}
     ${locked ? `<p class="muted" style="font-size:12px;">${t("{n} autre(s) exercice(s) semble(nt) mal classé(s) mais appartien(nen)t à d'autres utilisateurs : seul l'administrateur peut les corriger.", { n: locked })}</p>` : ""}
-    <p class="muted" style="font-size:13px;">${t("Les muscles affichés sur tes séances passées (feed, historique) seront recalculés.")}</p>
+    <p class="muted" style="font-size:13px;">${t("Les muscles affichés sur tes séances passées (historique) seront recalculés.")}</p>
     <p class="muted" id="fix-progress" style="font-size:13px; min-height:1em;"></p>
     <div class="btn-row">
       <button class="btn btn-secondary" id="fix-cancel">${t("Fermer")}</button>
@@ -746,29 +705,6 @@ function openExerciseEditModal(ex, container) {
   });
 }
 
-// Information obligatoire avant la connexion Spotify : quelles données,
-// pourquoi, et comment les supprimer.
-function openSpotifyConsent(onAccept) {
-  openModal(`
-    <h3>${t("Connecter Spotify")}</h3>
-    <p class="muted" style="margin-top:0;">${t("Skullcrusher demandera à Spotify l'accès à :")}</p>
-    <ul style="padding-left:20px; line-height:1.5;">
-      <li><b>${t("Morceau en cours d'écoute")}</b> — ${t("pour te proposer le « son du record » en fin de séance.")}</li>
-      <li><b>${t("Morceaux écoutés récemment")}</b> — ${t("pour te proposer de joindre la bande-son à ta séance.")}</li>
-    </ul>
-    <p class="muted">${t("Rien n'est enregistré sans ton accord, seuls les liens des morceaux sont conservés, et tes écoutes ne sont jamais analysées ni transmises à des tiers. La déconnexion efface le jeton et toutes les données venues de Spotify.")}</p>
-    <p><a href="privacy.html" style="color:var(--text); text-decoration-color:var(--amber);">${t("Politique de confidentialité")}</a></p>
-    <div class="btn-row">
-      <button class="btn btn-secondary" id="sc-cancel">${t("Annuler")}</button>
-      <button class="btn btn-primary" id="sc-ok">${t("Continuer vers Spotify")}</button>
-    </div>
-  `, (m) => {
-    m.querySelector("#sc-cancel").onclick = closeModal;
-    m.querySelector("#sc-ok").onclick = () => { closeModal(); onAccept(); };
-  });
-}
-
-// Connexion Spotify (facultative) : app partagée, ou sa propre app Spotify.
 async function setupBodyCard(container) {
   const $ = (id) => container.querySelector(id);
   const info = $("#body-info");
@@ -865,81 +801,6 @@ export function updateReportsBadge(n) {
 export async function checkReportsBadge() {
   if (!db.isAdmin()) return;
   try { updateReportsBadge((await db.listReports("open")).length); } catch (_) {}
-}
-
-async function setupSpotifyCard(container) {
-  let sp;
-  try { sp = await import("./spotify-connect.js"); } catch (_) { return; }
-  const card = container.querySelector("#spotify-card");
-  if (!card) return;
-  const status = container.querySelector("#spotify-status");
-  const btn = container.querySelector("#spotify-btn");
-  const own = container.querySelector("#spotify-own");
-  const idInput = container.querySelector("#spotify-client-id");
-  const idInfo = container.querySelector("#spotify-client-info");
-  container.querySelector("#spotify-redirect").value = sp.redirectUri();
-  container.querySelector("#spotify-copy").onclick = async () => {
-    try { await navigator.clipboard.writeText(sp.redirectUri()); toast(t("Adresse copiée")); }
-    catch (_) { container.querySelector("#spotify-redirect").select(); }
-  };
-
-  const [connected, settings] = await Promise.all([sp.isSpotifyConnected(), sp.getClientSettings()]);
-  if (!btn.isConnected) return;
-  idInput.value = settings.own;
-  idInfo.textContent = settings.own
-    ? t("✅ Ta propre app Spotify est utilisée. Vide le champ puis OK pour revenir à l'app partagée.")
-    : settings.clientId ? t("Pour l'instant, l'app Spotify partagée est utilisée.") : "";
-  if (!settings.clientId) own.open = true;
-
-  status.textContent = connected
-    ? "✅ " + (settings.own ? t("Compte Spotify connecté (ta propre app).") : t("Compte Spotify connecté (app partagée)."))
-    : !settings.clientId
-      ? t("Pour connecter Spotify, crée ta propre app Spotify ci-dessous.")
-      : t("Non connecté. Sur iPhone, lance la connexion depuis Safari (pas depuis l'icône) : elle marchera ensuite aussi dans l'app installée.");
-  // Connecté : Spotify accepte-t-il vraiment de lire ce compte ?
-  if (connected) sp.checkSpotifyAccess().then(res => {
-    if (!status.isConnected) return;
-    if (res === "denied") {
-      status.innerHTML = `⚠️ <b>${t("Spotify refuse l'accès à ton compte.")}</b> ${settings.own
-        ? t("Vérifie que ton compte Spotify est ajouté dans ton app (Dashboard → User Management) et qu'il est Premium.")
-        : t("L'app Spotify partagée est en mode développement : Spotify n'y autorise que quelques comptes ajoutés à la main. Crée ta propre app ci-dessous (5 minutes), ou envoie l'e-mail de ton compte Spotify à l'administrateur pour qu'il t'ajoute.")}`;
-      status.style.color = "var(--red)";
-      own.open = true;
-    } else if (res === "ok") {
-      status.textContent += " " + t("Les morceaux écoutés seront joints à tes séances.");
-    }
-  });
-  btn.textContent = connected ? t("Déconnecter Spotify") : t("Connecter Spotify");
-  btn.disabled = !connected && !settings.clientId;
-  btn.onclick = async () => {
-    if (connected) {
-      if (!confirm(t("Déconnecter Spotify ? Les bandes-son et les sons de record venus de Spotify seront effacés de tes séances."))) return;
-      btn.disabled = true;
-      try {
-        const n = await sp.disconnectSpotify();
-        toast(n ? t("Spotify déconnecté — données effacées de {n} séance(s)", { n }) : t("Spotify déconnecté"), 3500);
-      } catch (e) {
-        console.error("[Skullcrusher] Déconnexion Spotify", e);
-        toast(t("Déconnexion impossible, réessaie"));
-      }
-      setupSpotifyCard(container);
-    } else {
-      openSpotifyConsent(() => sp.connectSpotify().catch(e => toast(e.message, 4000)));
-    }
-  };
-
-  container.querySelector("#spotify-client-save").onclick = async () => {
-    const value = idInput.value.trim();
-    try {
-      await sp.setOwnClientId(value);
-      // Le jeton actuel appartient à l'ancienne app : il faut se reconnecter.
-      if (connected && value !== settings.own) await sp.forgetToken();
-      toast(value ? t("Client ID enregistré — tu peux connecter Spotify") : t("Retour à l'app Spotify partagée"), 3500);
-      setupSpotifyCard(container);
-    } catch (e) {
-      idInfo.textContent = e.message;
-    }
-  };
 }
 
 // Vide le cache hors ligne et recharge : utile si le téléphone garde une

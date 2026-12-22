@@ -694,16 +694,7 @@ export async function openShareCard({ kind, workout = null, exercise = null, par
         } else if (kind === "profile") {
           if (!dataCache.profile) {
             const sc = profileData?.showcase || {};
-            let song = "";
-            const sm = profileData?.modules?.session_music !== false ? sc.session_music : null;
-            if (sm) {
-              song = [sm.title, sm.artist].filter(Boolean).join(" — ");
-              if (!song && sm.url) {
-                const lt = await (await import("./music.js")).linkTitle(sm.url).catch(() => null);
-                song = lt ? [lt.title, lt.artist].filter(Boolean).join(" — ") : "";
-              }
-            }
-            dataCache.profile = { bests: sc.best_lifts || [], progress: sc.progress || null, song, modules: profileData?.modules || {} };
+            dataCache.profile = { bests: sc.best_lifts || [], progress: sc.progress || null, song: "", modules: profileData?.modules || {} };
           }
           renderProfile(ctx, f.w, f.h, { ...dataCache.profile, opts }, assets, state.fmt);
         } else if (kind === "period") {

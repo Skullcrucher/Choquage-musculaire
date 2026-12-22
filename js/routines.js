@@ -8,15 +8,14 @@ import { toast, openModal, closeModal, attachAutocomplete, esc, confirmDanger, b
 import { getExercises, getRoutines, invalidate } from "./cache.js";
 import { renderDiscover } from "./routine-discover.js";
 import { guessMuscleGroup } from "./muscles.js";
-import { normalizePlaylistUrl } from "./music.js";
 import { t, tn } from "./i18n.js";
 
-let routinesMode = "mine"; // "mine" | "discover" | "plans"
+let routinesMode = "plans"; // "plans" | "mine" | "food" | "discover"
 export function setRoutinesMode(mode) { routinesMode = mode; }
 
 export async function renderRoutines(container) {
   container.innerHTML = `
-    ${segHtml([["mine", t("Mes routines"), "routines"], ["plans", t("Mes plans"), "plan"], ["discover", t("Découvrir"), "discover"]], routinesMode, "data-rmode")}
+    ${segHtml([["plans", t("Mes plans"), "plan"], ["mine", t("Routines"), "routines"], ["food", t("Alimentation"), "flame"], ["discover", t("Découvrir"), "discover"]], routinesMode, "data-rmode")}
     <div id="routines-content"><div class="empty-state"><span class="num">···</span>${t("Chargement")}</div></div>
   `;
   container.querySelectorAll("[data-rmode]").forEach(chip => {
@@ -34,6 +33,7 @@ async function drawRoutines(container) {
   if (!content) return;
   if (routinesMode === "discover") await renderDiscover(content, () => renderMyRoutines(content));
   else if (routinesMode === "plans") await (await import("./plans.js")).renderPlans(content);
+  else if (routinesMode === "food") await (await import("./nutrition.js")).renderNutritionPrograms(content);
   else await renderMyRoutines(content);
 }
 
@@ -78,10 +78,7 @@ async function renderMyRoutines(content) {
           ${r.source?.owner_name ? `<div class="muted" style="font-size:12px; margin-bottom:6px;">${t("Ajoutée depuis la routine de {name}", { name: esc(r.source.owner_name) })}</div>` : ""}
           ${r.description ? `<div class="muted" style="font-size:13px; margin-bottom:8px;">${esc(r.description)}</div>` : ""}
           ${exs.map(e => `<div class="fold-ex"><span>${esc(e.exercise_name)}</span><span>${isCardio(e.exercise_name) ? `🏃 ${esc(cardioTargetLine(e) || "")}` : `${esc(e.target_sets || "")}${e.reps_target ? ` × ${esc(e.reps_target)}` : ""}${e.target_kg != null ? ` · ${esc(e.target_kg)} kg` : ""}`}</span></div>`).join("")}
-          ${r.vote_count || r.playlist_url ? `<div class="chip-row" style="margin:10px 0 0;">
-            ${r.vote_count ? `<span class="feed-muscle-badge">👍 ${r.vote_count}</span>` : ""}
-            ${r.playlist_url ? `<span class="routine-badge">🎧 ${t("playlist")}</span>` : ""}
-          </div>` : ""}
+          ${r.vote_count ? `<div class="chip-row" style="margin:10px 0 0;"><span class="feed-muscle-badge">👍 ${r.vote_count}</span></div>` : ""}
           <div class="btn-row btn-row-wrap" style="margin-top:12px;">
             <button class="btn btn-sm btn-secondary" data-edit="${esc(r.id)}">${t("Modifier")}</button>
             <button class="btn btn-sm btn-secondary" data-share="${esc(r.id)}">${t("Partager")}</button>
@@ -180,7 +177,7 @@ async function openShareModal(routine, onDone) {
       const picks = modalEl.querySelector("#friend-picks");
       if (visibility !== "friends") { picks.innerHTML = ""; return; }
       picks.innerHTML = friends.length === 0
-        ? `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Feed → Amis.")}</p>`
+        ? `<p class="muted">${t("Tu n'as pas encore d'amis. Ajoute-en depuis l'onglet Palmarès → Mes amis.")}</p>`
         : friends.map(f => `
           <label class="list-row" style="cursor:pointer;">
             <span class="list-row-title">${esc(profiles[f.other_uid]?.display_name || t("Utilisateur"))}</span>
@@ -223,7 +220,6 @@ export async function openRoutineEditor(routine, onSaved, opts = {}) {
     description: routine?.description || "",
     level: routine?.level || "",
     goal: routine?.goal || "",
-    playlist_url: routine?.playlist_url || "",
     exercises: routine ? JSON.parse(JSON.stringify(routine.exercises || [])) : []
   };
   const options = (map, current) => `<option value="">—</option>` +
@@ -241,8 +237,6 @@ export async function openRoutineEditor(routine, onSaved, opts = {}) {
       <div><label>${t("Niveau")}</label><select id="r-level">${options(db.ROUTINE_LEVELS, state.level)}</select></div>
       <div><label>${t("Objectif")}</label><select id="r-goal">${options(db.ROUTINE_GOALS, state.goal)}</select></div>
     </div>
-    <label>🎧 ${t("Playlist Spotify de la routine (facultatif)")}</label>
-    <input id="r-playlist" value="${esc(state.playlist_url)}" placeholder="${t("Lien de playlist (Spotify, Apple Music, Deezer)")}" inputmode="url">
     <div id="r-exercises" style="margin-top:14px;"></div>
     <button class="btn btn-secondary btn-sm" id="r-add-ex" style="margin-top:6px;">+ ${desktop ? t("Ligne vide") : t("Ajouter un exercice")}</button>
     ${desktop ? `</div>
@@ -271,9 +265,6 @@ export async function openRoutineEditor(routine, onSaved, opts = {}) {
       state.description = modalEl.querySelector("#r-desc").value.trim();
       state.level = modalEl.querySelector("#r-level").value;
       state.goal = modalEl.querySelector("#r-goal").value;
-      const rawPlaylist = modalEl.querySelector("#r-playlist").value.trim();
-      state.playlist_url = normalizePlaylistUrl(rawPlaylist);
-      if (rawPlaylist && !state.playlist_url) { toast(t("Lien de playlist invalide : colle un lien Spotify, Apple Music ou Deezer.")); return; }
       if (!state.name) { toast(t("Donne un nom à la routine")); return; }
       if (/[<>]/.test(state.name + state.description)) { toast(t("Les caractères < et > ne sont pas autorisés.")); return; }
       state.exercises = state.exercises.filter(e => e.exercise_name.trim());

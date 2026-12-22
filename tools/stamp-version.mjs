@@ -12,9 +12,9 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const utils = fs.readFileSync(path.join(root, "js/utils.js"), "utf8");
 // Numéro interne (entier) : modules ?v=, cache, détection des mises à jour.
 const version = utils.match(/APP_BUILD = (\d+);/)[1];
-// Numéro affiché (0.xx.yy).
+// Numéro affiché (x.yy.zz).
 const label = utils.match(/APP_VERSION = "(\d+\.\d{2}\.\d{2})"/)?.[1];
-if (!label) { console.error("APP_VERSION doit être au format 0.xx.yy (ex. 0.72.01)."); process.exit(1); }
+if (!label) { console.error("APP_VERSION doit être au format x.yy.zz (ex. 1.02.01)."); process.exit(1); }
 const sw = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 if (!sw.includes(`skullcrusher-cache-v${version}"`)) {
   console.error(`service-worker.js n'est pas en v${version} (CACHE_NAME) : mets-le à jour.`);

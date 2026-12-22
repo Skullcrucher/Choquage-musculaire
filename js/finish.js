@@ -1,15 +1,11 @@
 // ============================================================
-// FIN DE SÉANCE — records, "son du record", playlist, bande-son, partage
+// FIN DE SÉANCE — records, progression, partenaires, calories, visibilité
 // ============================================================
 import * as db from "./db.js";
 import { openModal, closeModal, esc, rmBest, healthNoteHtml } from "./utils.js";
 import { getSetsForExercise, getRoutines } from "./cache.js";
-import { normalizePlaylistUrl, parseSongInput, songLabel, SPOTIFY_ICON } from "./music.js";
 import { t, tn } from "./i18n.js";
 import { getBody, bodyComplete, autoEffort, estimateKcal, EFFORTS } from "./calories.js";
-
-// Bande-son jointe à une séance : liens des morceaux uniquement (voir music.js).
-const MAX_SOUNDTRACK = 10;
 
 // RM (Lombardi) d'une liste de séries : série la plus lourde de 1 à 10 reps.
 function bestSet(sets) {
@@ -153,14 +149,8 @@ export function applyRoutineChanges(routine, changes, workout) {
 // Fenêtre de fin de séance. Résout avec les champs à enregistrer sur la
 // séance, ou null si l'utilisateur revient à sa séance.
 export async function openFinishDialog(workout, summary) {
-  const [records, spotify, profile, partners, body, progress] = await Promise.all([
+  const [records, partners, body, progress] = await Promise.all([
     computeRecords(workout).catch(() => []),
-    import("./spotify-connect.js").then(async m => {
-      if (!(await m.isSpotifyConnected())) return null;
-      const [nowPlaying, tracks] = await Promise.all([m.getNowPlaying(), m.getTracksSince(new Date(workout.start_time).getTime())]);
-      return { nowPlaying, tracks, denied: m.spotifyAccessDenied() };
-    }).catch(() => null),
-    db.getProfile(db.getCurrentUser()?.uid).catch(() => null),
     partnerChoices(workout).catch(() => ({ friends: [], preselected: new Set() })),
     getBody(),
     progressionChoices(workout).catch(e => { console.warn("[Skullcrusher] Progression", e); return { routine: null, list: [], free: [] }; })
@@ -169,12 +159,6 @@ export async function openFinishDialog(workout, summary) {
   const minutes = Math.min(300, Math.round(((summary.lastSetAt ? Math.min(Date.now(), Date.parse(summary.lastSetAt) + 10 * 60000) : Date.now()) - Date.parse(workout.start_time)) / 60000));
   let effort = autoEffort(summary.sets, minutes);
   const hasBody = bodyComplete(body);
-  const defaultPlaylist = workout.playlist_url || profile?.music?.playlist_url || "";
-  const nowPlaying = spotify?.nowPlaying;
-  // Le morceau en cours n'apparaît dans l'historique Spotify qu'une fois
-  // terminé : on l'ajoute à la bande-son s'il n'y est pas.
-  const tracks = [...(spotify?.tracks || [])];
-  if (nowPlaying?.url && !tracks.some(tr => tr.url === nowPlaying.url)) tracks.push(nowPlaying);
 
   return new Promise((resolve) => {
     openModal(`
@@ -185,21 +169,6 @@ export async function openFinishDialog(workout, summary) {
         <div class="finish-records">
           ${records.map(r => `<div>🏆 <b>${esc(r.exercise)}</b> — ${esc(r.kg)} kg × ${esc(r.reps)} <span class="muted">(1RM ${esc(r.one_rm)} kg, +${esc(Math.round((r.one_rm - r.prev_one_rm) * 10) / 10)} kg)</span></div>`).join("")}
         </div>
-        <label>🎵 ${t("Le son qui t'a porté")}</label>
-        <input id="fin-song" placeholder="${t("Titre - Artiste, ou lien du morceau (Spotify, Apple Music, Deezer)")}" value="${esc(nowPlaying ? `${nowPlaying.title} - ${nowPlaying.artist}` : "")}">
-        ${nowPlaying ? `<p class="muted spotify-attrib" style="font-size:12px; margin:4px 0 0;">${SPOTIFY_ICON} ${t("Pré-rempli avec le morceau en cours sur Spotify.")}</p>` : ""}
-      ` : ""}
-
-      <label>🎧 ${t("Playlist de la séance (facultatif)")}</label>
-      <input id="fin-playlist" placeholder="${t("Lien de playlist (Spotify, Apple Music, Deezer)")}" value="${esc(defaultPlaylist)}" inputmode="url">
-
-      ${spotify?.denied ? `<p class="muted" style="font-size:12px; margin:8px 0 0; color:var(--red);">⚠️ ${t("Bande-son indisponible : Spotify refuse l'accès à ton compte depuis l'app partagée. Réglages → Spotify pour régler ça en quelques minutes.")}</p>` : ""}
-      ${tracks.length ? `
-        <label class="list-row" style="cursor:pointer; margin-top:10px;">
-          <span>🎶 ${tn(Math.min(tracks.length, MAX_SOUNDTRACK), "Joindre la bande-son ({n} morceau écouté)", "Joindre la bande-son ({n} morceaux écoutés)")}</span>
-          <input type="checkbox" id="fin-tracks" checked style="width:auto;">
-        </label>
-        <p class="muted spotify-attrib" style="font-size:12px; margin:0;">${SPOTIFY_ICON} ${tracks.slice(0, 4).map(tr => esc(songLabel(tr))).join(" · ")}${tracks.length > 4 ? " …" : ""}</p>
       ` : ""}
 
       ${progress.list.length ? `
@@ -264,12 +233,12 @@ export async function openFinishDialog(workout, summary) {
       <input id="fin-watch" type="number" inputmode="numeric" min="0" max="5000" placeholder="${t("kcal de ta montre (facultatif)")}">
 
       <div style="margin-top:12px;">
-        <div class="muted" style="font-size:13px; margin-bottom:6px;">${t("Partager la séance")}</div>
+        <div class="muted" style="font-size:13px; margin-bottom:6px;">${t("Visible par")}</div>
         <div class="chip-row" id="fin-share" style="margin:0;">
-          <div class="chip active" data-share="public">🌍 ${t("Communauté")}</div>
-          <div class="chip" data-share="friends">👥 ${t("Amis seulement")}</div>
-          <div class="chip" data-share="private">🔒 ${t("Privée")}</div>
+          <div class="chip active" data-share="friends">👥 ${t("Mes amis")}</div>
+          <div class="chip" data-share="private">🔒 ${t("Moi seul")}</div>
         </div>
+        <p class="muted" style="font-size:12px; margin:4px 0 0;">${t("Tes amis la voient sur leur calendrier imprimé.")}</p>
       </div>
       <p id="fin-error" style="color:var(--red); min-height:1em; margin:4px 0;"></p>
       <div class="btn-row">
@@ -277,8 +246,8 @@ export async function openFinishDialog(workout, summary) {
         <button class="btn btn-primary" id="fin-save">${t("Enregistrer")}</button>
       </div>
     `, (m) => {
-      // Partage : communauté par défaut, ou amis seulement, ou privée.
-      let shareScope = "public";
+      // Visibilité : amis (calendrier imprimé des amis) par défaut, ou privée.
+      let shareScope = "friends";
       m.querySelectorAll("[data-share]").forEach(c => c.onclick = () => {
         shareScope = c.dataset.share;
         m.querySelectorAll("[data-share]").forEach(x => x.classList.toggle("active", x === c));
@@ -300,20 +269,10 @@ export async function openFinishDialog(workout, summary) {
       });
       m.querySelector("#fin-save").onclick = () => {
         const err = m.querySelector("#fin-error");
-        const rawPlaylist = m.querySelector("#fin-playlist").value.trim();
-        const playlist = normalizePlaylistUrl(rawPlaylist);
-        if (rawPlaylist && !playlist) { err.textContent = t("Lien de playlist invalide : colle un lien Spotify, Apple Music ou Deezer."); return; }
-        const songInput = m.querySelector("#fin-song")?.value.trim() || "";
-        let song = songInput ? parseSongInput(songInput) : null;
-        if (songInput && !song) { err.textContent = t("Morceau : écris « Titre - Artiste » ou colle le lien d'un titre (Spotify, Apple Music, Deezer)."); return; }
-        // Morceau en cours accepté tel quel : on ne garde que son lien Spotify.
-        if (song && nowPlaying && songInput === `${nowPlaying.title} - ${nowPlaying.artist}`) song = { url: nowPlaying.url, source: "spotify" };
-        if (song && /[<>]/.test((song.title || "") + (song.artist || ""))) { err.textContent = t("Les caractères < et > ne sont pas autorisés."); return; }
-        const withTracks = !!m.querySelector("#fin-tracks")?.checked;
         const watch = parseInt(m.querySelector("#fin-watch").value, 10);
         closeModal();
         resolve({
-          shared: shareScope === "public",
+          shared: false,
           friends_share: shareScope === "friends",
           routine: progress.routine,
           progressions: [...m.querySelectorAll("[data-prog]:checked")].map(c => progress.list[+c.dataset.prog]),
@@ -322,12 +281,7 @@ export async function openFinishDialog(workout, summary) {
           partners: [...m.querySelectorAll("[data-partner].active")].map(c => c.dataset.partner).slice(0, db.MAX_PARTNERS),
           effort: hasBody ? effort : null,
           watch_kcal: watch > 0 && watch <= 5000 ? watch : null,
-          records,
-          record_song: records.length && song ? song : null,
-          soundtrack: (playlist || withTracks) ? {
-            playlist_url: playlist,
-            tracks: withTracks ? tracks.slice(0, MAX_SOUNDTRACK).map(tr => ({ url: tr.url, source: "spotify" })) : []
-          } : null
+          records
         });
       };
     }, { onDismiss: () => resolve(null) });

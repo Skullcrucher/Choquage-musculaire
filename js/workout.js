@@ -8,11 +8,8 @@ import { icon, segHtml } from "./icons.js";
 import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger, loadPct } from "./utils.js";
 import { getExercises, getRoutines, getWorkouts, getSetsForExercise, invalidate } from "./cache.js";
 import { openExerciseDetail } from "./exercise-detail.js";
-import { parseMusicLink, openSpotifyPlayer, providerName, providerIcon } from "./music.js";
 import { t, tn, locale } from "./i18n.js";
-import { presenceDefault, startPresence, stopPresence, touchPresence } from "./presence.js";
 import { exerciseTrend, trendBadgeHtml } from "./trend.js";
-import { armReminder, clearReminder } from "./workout-reminder.js";
 import { isCardio, setCardioMode, parseDuration, fmtDuration, solveCardio, hasCardioData } from "./cardio.js";
 
 let currentWorkout = null; // { id, title, start_time, exercises: [...] }
@@ -128,10 +125,8 @@ function openWeekDetail(workouts, onChanged) {
 
 function saveLocalState() {
   if (!currentWorkout) return;
-  // Dernière action : sert au rappel de séance oubliée (workout-reminder.js).
   currentWorkout.last_activity = new Date().toISOString();
   localStorage.setItem(LS_STATE_KEY, JSON.stringify(currentWorkout));
-  armReminder(currentWorkout);
 }
 // « Je continue » sur le bandeau de rappel : même heure en mémoire.
 window.addEventListener("sc:workout-activity", () => { if (currentWorkout) currentWorkout.last_activity = new Date().toISOString(); });
@@ -148,7 +143,6 @@ export async function renderSeance(container) {
     if (!currentWorkout || currentWorkout.id !== activeId) {
       currentWorkout = loadLocalState() || { id: activeId, title: t("Séance"), start_time: new Date().toISOString(), exercises: [] };
     }
-    if (currentWorkout.presence === undefined) currentWorkout.presence = presenceDefault();
     renderActiveWorkout(container);
   } else {
     await renderStartScreen(container);
@@ -160,7 +154,7 @@ let planWeekOffset = 0; // semaine du plan affichée (0 = semaine en cours)
 
 // Écran Séance sans séance en cours : deux onglets, « Routines » (démarrer
 // une routine) et « Plan en cours » (séances de la semaine du plan actif).
-// Le suivi détaillé du plan est dans Progrès → Plan en cours ; routines
+// Le suivi détaillé du plan est dans Calendrier → Plan en cours ; routines
 // et plans se gèrent dans l'onglet Biblio.
 async function renderStartScreen(container) {
   const refreshAll = () => renderStartScreen(container);
@@ -178,19 +172,16 @@ async function renderStartScreen(container) {
   if (!["routine", "plan", "repmax"].includes(startMode)) startMode = planView?.sessions?.length ? "plan" : "routine";
   const weekCount = countThisWeek(workouts);
   container.innerHTML = `
-    <h1 class="section-title">${t("Séance")}</h1>
-    <div class="card-hero" id="week-hero" role="button" style="cursor:pointer;">
-      <div class="muted" style="margin-bottom:2px;">${t("Cette semaine")} ›</div>
-      <span class="num" style="font-size:56px; color:var(--amber); display:block; line-height:1;">${weekCount}</span>
-      <div class="muted">${weekCount > 1 ? t("séances bouclées") : t("séance bouclée")}</div>
-    </div>
-    <div id="xp-slot"></div>
+    <h1 class="section-title">${t("Aujourd'hui")}</h1>
+    <div id="today-goals"></div>
+    <button class="week-link" id="week-hero">${t("Cette semaine")} : <b>${weekCount}</b> ${weekCount > 1 ? t("séances bouclées") : t("séance bouclée")} ›</button>
     <div id="gift-inbox"></div>
     <div id="start-tabs">${segHtml([["plan", t("Plan en cours"), "plan"], ["routine", t("Séance libre"), "workouts"], ["repmax", t("Rep max"), "trophy"]], startMode, "data-smode")}</div>
     <div id="start-body"></div>
   `;
   container.querySelector("#week-hero").onclick = () => openWeekDetail(workouts, refreshAll);
-  import("./xp-ui.js").then(m => m.renderXpCard(container.querySelector("#xp-slot"))).catch(e => console.warn("[Skullcrusher] XP", e));
+  // Objectifs du jour : tampons salle / cardio / alimentation.
+  import("./stamps.js").then(m => m.renderTodayGoals(container.querySelector("#today-goals"))).catch(e => console.warn("[Skullcrusher] Objectifs du jour", e));
   cleanupAbandonedWorkouts(workouts).then(n => { if (n && container.isConnected && !currentWorkout) refreshAll(); });
   const body = container.querySelector("#start-body");
   import("./gifts.js").then(m => m.renderGiftInbox(container.querySelector("#gift-inbox"), refreshAll));
@@ -199,7 +190,7 @@ async function renderStartScreen(container) {
     if (startMode === "plan") {
       body.innerHTML = (planView?.html || (planView?.parallels?.length ? "" : `<p class="muted">${t("Plan indisponible.")}</p>`)) +
         (planView?.parallels || []).map((v, k) => v.html ? `<div class="plan-par" data-par-box="${k}">${v.html}</div>` : "").join("") +
-        `<button class="btn btn-secondary" id="manage-plans" style="margin-top:12px;">${icon("gear")}${t("Mes plans et programmes (Biblio)")}</button>`;
+        `<button class="btn btn-secondary" id="manage-plans" style="margin-top:12px;">${icon("gear")}${t("Mes plans et programmes")}</button>`;
       if (planView?.card?.bind) planView.card.bind(body, refreshAll);
       // Cartes des plans en parallèle (décaler d'une semaine…), chacune dans sa section.
       (planView?.parallels || []).forEach((v, k) => { const box = body.querySelector(`[data-par-box="${k}"]`); if (box && v.card?.bind) v.card.bind(box, refreshAll); });
@@ -244,7 +235,7 @@ async function renderStartScreen(container) {
           </div>
         `).join("")}
         ${routines.length === 0 ? `<p class="muted">${t("Pas encore de routine : crée-en une ou pioche dans Découvrir ci-dessous.")}</p>` : ""}
-        <button class="btn btn-secondary" id="manage-routines" style="margin-top:4px;">${icon("gear")}${t("Mes routines · Découvrir (Biblio)")}</button>`;
+        <button class="btn btn-secondary" id="manage-routines" style="margin-top:4px;">${icon("gear")}${t("Mes routines · Découvrir")}</button>`;
       body.querySelector("#start-empty").onclick = (e) => startWorkout(null, null, e.currentTarget);
       body.querySelectorAll("[data-start-routine]").forEach(el => {
         el.onclick = (e) => startWorkout(el.dataset.startRoutine, routines.find(r => r.id === el.dataset.startRoutine), e.currentTarget);
@@ -362,7 +353,7 @@ async function startRepMaxWorkout(method, exercises, triggerEl) {
     const refs = await Promise.all(exercises.map(async c => rmMod.referenceRm(c.name, await getSetsForExercise(c.name, { ignoreScope: true }).catch(() => []))));
     currentWorkout = {
       id, title, start_time: now.toISOString(), routine_id: null, rm_test: true, rm_method: method,
-      presence: presenceDefault(), playlist_url: "",
+
       exercises: exercises.map((c, i) => ({
         exercise_title: c.name, muscle_group: c.group || "Autre",
         reps_target: "", target_sets: 0, target_kg: null,
@@ -416,8 +407,6 @@ async function startWorkout(routineId, routine = null, triggerEl = null, planInf
       id, title, start_time: now.toISOString(), routine_id: routine?.id || null,
       plan_week: shownWeek || planInfo?.plan_week || null, plan_goal: planInfo?.plan_goal || "", // objectif de la semaine du plan
       plan_adapt: adapt, // séance adaptée à cet objectif (séries, reps, repos, charges)
-      presence: presenceDefault(), // statut « à la salle » visible par les amis
-      playlist_url: routine?.playlist_url || "",
       exercises: routineExercises.map((ex, i) => {
         const { last: lastSets, planner } = plans[i];
         const targetCount = ex.target_sets || 3;
@@ -492,12 +481,8 @@ function renderActiveWorkout(container) {
     </div>
     <div class="workout-subline">
       <p class="muted" style="margin:0;">${t("Débutée à {time}", { time: fmtDateTime(currentWorkout.start_time) })}</p>
-      <button class="presence-toggle ${currentWorkout.presence !== false ? "on" : ""}" id="presence-toggle" title="${t("Tes amis voient dans le feed que tu es à la salle")}">
-        ${currentWorkout.presence !== false ? `<span class="live-dot"></span>${t("À la salle")}` : `👻 ${t("Invisible")}`}
-      </button>
     </div>
     ${currentWorkout.plan_goal ? `<div class="plan-goal workout-goal" id="workout-goal"></div>` : ""}
-    <div id="workout-music"></div>
     <div id="exercise-list"></div>
     <button class="btn btn-secondary btn-compact" id="add-exercise" style="margin-top:6px;">+ ${t("Ajouter un exercice")}</button>
     <div style="height:12px"></div>
@@ -508,7 +493,6 @@ function renderActiveWorkout(container) {
   `;
   startWorkoutClock(container.querySelector("#workout-clock span"));
   renderExerciseList(container.querySelector("#exercise-list"));
-  renderWorkoutMusic(container.querySelector("#workout-music"));
   // Objectif de la semaine du plan (hypertrophie, force…), rappelé en séance.
   const goalEl = container.querySelector("#workout-goal");
   if (goalEl) import("./plans.js").then(m => {
@@ -519,39 +503,7 @@ function renderActiveWorkout(container) {
   container.querySelector("#add-exercise").onclick = () => openAddExerciseModal();
   container.querySelector("#finish-workout").onclick = finishWorkout;
   container.querySelector("#cancel-workout").onclick = cancelWorkout;
-  container.querySelector("#presence-toggle").onclick = () => {
-    currentWorkout.presence = currentWorkout.presence === false;
-    saveLocalState();
-    if (currentWorkout.presence) startPresence(currentWorkout); else stopPresence();
-    toast(currentWorkout.presence ? t("Tes amis voient que tu es à la salle") : t("Invisible pour cette séance"));
-    renderActiveWorkout(container);
-  };
-  if (currentWorkout.presence !== false) startPresence(currentWorkout);
   resumeRestTimerIfAny();
-}
-
-// Playlist de la routine (ou, à défaut, playlist de salle du profil) :
-// un bouton pour la lancer dans Spotify pendant la séance.
-async function renderWorkoutMusic(el) {
-  if (!el || !currentWorkout) return;
-  let url = currentWorkout.playlist_url;
-  let label = t("Playlist de la routine");
-  if (!url) {
-    const profile = await db.getProfile(db.getCurrentUser()?.uid).catch(() => null);
-    url = profile?.music?.playlist_url || "";
-    label = t("Ma playlist de salle");
-  }
-  const link = parseMusicLink(url);
-  if (!link || !el.isConnected) return;
-  el.innerHTML = `
-    <div class="workout-music">
-      <span>🎧 ${esc(label)}</span>
-      <span style="display:flex; gap:6px;">
-        <button class="btn btn-sm btn-secondary" id="wm-listen" style="width:auto;">${t("Écouter ici")}</button>
-        <a class="btn btn-sm btn-primary" style="width:auto;" href="${link.url}" target="_blank" rel="noopener">${providerIcon(link)} ${t("Ouvrir {service}", { service: providerName(link) })}</a>
-      </span>
-    </div>`;
-  el.querySelector("#wm-listen").onclick = () => openSpotifyPlayer(link.url, label);
 }
 
 // Une série a-t-elle été saisie ou enregistrée (à confirmer avant suppression) ?
@@ -751,7 +703,6 @@ function drawExerciseList(el) {
         set.id = newId;
       }
       saveLocalState();
-      touchPresence();
     };
     // Une seule écriture à la fois par série : évite de créer deux fois la
     // même série si deux sauvegardes partent avant que la première ait un id.
@@ -1379,8 +1330,7 @@ async function finishWorkout() {
   // Test REP MAX : pas d'écran de fin (records, partage, XP) ; on
   // enregistre les RM obtenues et on montre le bilan.
   if (currentWorkout.rm_test) return finishRepMaxWorkout({ loggedSets, totalTonnage, muscleSummary, lastSetAt, doneSet });
-  // Écran de fin : records, son du record, playlist, bande-son Spotify,
-  // amis présents, calories, partage.
+  // Écran de fin : records, progression, partenaires, calories, visibilité.
   const finishBtn = document.getElementById("finish-workout");
   if (finishBtn) { finishBtn.disabled = true; finishBtn.textContent = t("Calcul des records…"); }
   let extra;
@@ -1389,15 +1339,10 @@ async function finishWorkout() {
     extra = await openFinishDialog(currentWorkout, { sets: loggedSets, tonnage: totalTonnage, lastSetAt });
   } catch (e) {
     console.error("[Skullcrusher] Écran de fin de séance indisponible", e);
-    extra = { shared: loggedSets > 0 && confirm(t("Partager cette séance sur le feed ?")), records: [], record_song: null, soundtrack: null };
+    extra = { shared: false, friends_share: true, records: [] };
   }
   if (finishBtn) { finishBtn.disabled = false; finishBtn.textContent = t("Terminer la séance"); }
   if (!extra) return null; // retour à la séance
-  // XP avant la séance (pour afficher le gain et un éventuel nouveau niveau).
-  const xpMod = await import("./xp.js").catch(() => null);
-  // (sans cette séance, même si le cache en contient une ancienne version)
-  const finishingId = currentWorkout.id;
-  const xpBefore = xpMod ? xpMod.computeXp((await getWorkouts().catch(() => [])).filter(w => w.id !== finishingId)) : null;
   await db.updateWorkout(currentWorkout.id, {
     end_time: new Date().toISOString(),
     muscle_summary: muscleSummary,
@@ -1407,8 +1352,6 @@ async function finishWorkout() {
     shared: loggedSets > 0 && extra.shared,
     friends_share: loggedSets > 0 && !!extra.friends_share,
     records: extra.records || [],
-    record_song: extra.record_song || null,
-    soundtrack: extra.soundtrack || null,
     partners: extra.partners || [],
     effort: extra.effort || null,
     watch_kcal: extra.watch_kcal || null,
@@ -1437,10 +1380,8 @@ async function finishWorkout() {
       await db.saveRoutine({ ...fresh, exercises }, fresh.id);
       invalidate("routines");
       toast(t("Routine « {routine} » mise à jour", { routine: fresh.name }));
-    } catch (e) { console.warn("[Skullcrusher] Routine non mise à jour :", e); toast(t("Routine non mise à jour, réessaie depuis Biblio")); }
+    } catch (e) { console.warn("[Skullcrusher] Routine non mise à jour :", e); toast(t("Routine non mise à jour, réessaie depuis Plans")); }
   }
-  stopPresence();
-  clearReminder();
   localStorage.removeItem(LS_KEY);
   localStorage.removeItem(LS_STATE_KEY);
   localStorage.removeItem(LS_REST_KEY);
@@ -1455,12 +1396,6 @@ async function finishWorkout() {
   // Met à jour les exercices phares / chiffres du profil public, en arrière-plan.
   import("./profile.js").then(m => m.refreshMyProfileHighlights()).catch(e => console.warn("[Skullcrusher] Profil public non mis à jour :", e));
   await renderSeance(document.getElementById("view"));
-  if (xpMod && xpBefore) {
-    try {
-      const xpAfter = xpMod.computeXp(await getWorkouts());
-      (await import("./xp-ui.js")).showXpGain(xpBefore, xpAfter, finished.id);
-    } catch (e) { console.warn("[Skullcrusher] XP", e); }
-  }
   return finished;
 }
 
@@ -1475,8 +1410,6 @@ async function finishRepMaxWorkout({ loggedSets, totalTonnage, muscleSummary, la
       total_tonnage: totalTonnage, shared: false, friends_share: false, records: [], last_set_at: lastSetAt
     });
     results = await rmMod.saveTestResults(currentWorkout, doneSet);
-    stopPresence();
-    clearReminder();
     localStorage.removeItem(LS_KEY);
     localStorage.removeItem(LS_STATE_KEY);
     localStorage.removeItem(LS_REST_KEY);
@@ -1530,8 +1463,6 @@ async function discardCurrentWorkout() {
   const id = currentWorkout.id;
   try { await db.deleteWorkout(id); }
   catch (e) { console.warn("[Skullcrusher] Suppression différée de la séance", id, e); queueWorkoutDelete(id); }
-  stopPresence();
-  clearReminder();
   localStorage.removeItem(LS_KEY);
   localStorage.removeItem(LS_STATE_KEY);
   localStorage.removeItem(LS_REST_KEY);
