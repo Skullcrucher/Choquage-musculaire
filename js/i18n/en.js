@@ -1812,5 +1812,6 @@ export default {
   "Changer": "Change",
   "Choisir une photo": "Choose a photo",
   "Photo impossible à utiliser (trop lourde ou illisible).": "This photo can't be used (too large or unreadable).",
-  "Fort": "Strong"
+  "Fort": "Strong",
+  "Maintiens une tuile et fais-la glisser": "Hold a tile and drag it"
 };

@@ -1811,5 +1811,6 @@ export default {
   "Changer": "Sanze",
   "Choisir une photo": "Swazir enn foto",
   "Photo impossible à utiliser (trop lourde ou illisible).": "Pa kapav servi sa foto-la (tro lour ouswa pa lizib).",
-  "Fort": "For"
+  "Fort": "For",
+  "Maintiens une tuile et fais-la glisser": "Tini enn tuil e glis li"
 };
