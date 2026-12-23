@@ -3,6 +3,8 @@
 // ============================================================
 import * as db from "./db.js";
 import { weekSessions } from "./week-sessions.js";
+import * as layoutMod from "./today-layout.js";
+import { sessionTonnage } from "./sanity.js";
 import { unlockAudio, playRestEnd, armLockSound, disarmLockSound, scheduleRestSound, cancelRestSound, restSoundScheduledFor, lockSoundMode } from "./sound.js";
 import { toast, openModal, closeModal, fmtDateTime, debounce, fireRestEndNotification, esc, defaultSetType, confirmDanger, loadPct } from "./utils.js";
 import { getExercises, getRoutines, getWorkouts, getSetsForExercise, invalidate } from "./cache.js";
@@ -183,7 +185,7 @@ async function renderStartScreen(container) {
   try { if (localStorage.getItem(LS_START_MODE) === "repmax") startMode = "repmax"; } catch (_) {}
   const weekCount = countThisWeek(workouts);
   container.innerHTML = `
-    <h1 class="section-title">${t("Aujourd'hui")}</h1>
+    <div class="title-row"><h1 class="section-title">${t("Aujourd'hui")}</h1><button type="button" class="today-edit" id="today-edit" aria-label="${esc(t("Modifier"))}">✎</button></div>
     <div id="start-body"></div>`;
   cleanupAbandonedWorkouts(workouts).then(n => { if (n && container.isConnected && !currentWorkout) refreshAll(); });
   const body = container.querySelector("#start-body");
@@ -242,28 +244,45 @@ async function renderStartScreen(container) {
 
   const draw = () => {
     if (startMode === "repmax") {
+      const eb = container.querySelector("#today-edit"); if (eb) eb.hidden = true;
       body.innerHTML = `<button class="back-tile" id="rm-back">‹ ${t("Aujourd'hui")}</button><div id="rm-body"></div>`;
       body.querySelector("#rm-back").onclick = () => setMode("home");
       return drawRepMaxTab(body.querySelector("#rm-body"));
     }
+    const tl = layoutMod;
+    const weekKg = weekSessions(workouts).counted.reduce((a, w) => a + sessionTonnage(w), 0);
+    const parts = {
+      hero: heroHtml(),
+      week: weekHtml(),
+      goals: `<div id="today-goals"></div>`,
+      libre: `<button type="button" class="tile add small" id="start-empty"><span class="tile-ic">＋</span><span class="tile-t">${t("Libre")}</span></button>`,
+      seances: `<button type="button" class="tile small" id="pick-routine"><span class="tile-ic">▤</span><span class="tile-t">${t("Séances")}</span></button>`,
+      repmax: `<button type="button" class="tile small" id="go-repmax"><span class="tile-ic">🏆</span><span class="tile-t">${t("Rep max")}</span></button>`,
+      semaine: `<button type="button" class="tile small" id="week-hero"><span class="tile-big">${weekCount}</span><span class="tile-t">${t("Semaine")}</span></button>`,
+      volume: `<button type="button" class="tile small" id="tb-volume"><span class="tile-big">${weekKg >= 1000 ? (weekKg / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }) + "<small>t</small>" : Math.round(weekKg) + "<small>kg</small>"}</span><span class="tile-t">${t("Volume")}</span></button>`,
+      plans: `<button type="button" class="tile small" id="tb-plans"><span class="tile-ic">📚</span><span class="tile-t">${t("Plans")}</span></button>`,
+      calendrier: `<button type="button" class="tile small" id="tb-cal"><span class="tile-ic">📆</span><span class="tile-t">${t("Calendrier")}</span></button>`
+    };
     body.innerHTML = `
       <div id="gift-inbox"></div>
       ${pv?.card?.shiftHtml ? `<div id="plan-shift-box">${pv.card.shiftHtml}</div>` : ""}
-      <div class="today-layout"><div class="today-main">
-      ${heroHtml()}
-      ${weekHtml()}
-      <div class="tile-grid g4">
-        <button type="button" class="tile add small" id="start-empty"><span class="tile-ic">＋</span><span class="tile-t">${t("Libre")}</span></button>
-        <button type="button" class="tile small" id="pick-routine"><span class="tile-ic">▤</span><span class="tile-t">${t("Séances")}</span></button>
-        <button type="button" class="tile small" id="go-repmax"><span class="tile-ic">🏆</span><span class="tile-t">${t("Rep max")}</span></button>
-        <button type="button" class="tile small" id="week-hero"><span class="tile-big">${weekCount}</span><span class="tile-t">${t("Semaine")}</span></button>
-      </div>
-      </div><div class="today-side"><div id="today-goals"></div></div></div>`;
-    import("./stamps.js").then(m => m.renderTodayGoals(body.querySelector("#today-goals"))).catch(e => console.warn("[Skullcrusher] Objectifs du jour", e));
+      ${tl.layoutHtml(parts)}`;
+    const editBtn = container.querySelector("#today-edit");
+    if (editBtn) {
+      editBtn.hidden = false;
+      editBtn.classList.toggle("on", tl.isEditing());
+      editBtn.onclick = () => { tl.setEditing(!tl.isEditing()); draw(); };
+    }
+    tl.bindLayoutEditor(body, draw);
+    const goTab = (tab, sub) => { if (sub) try { localStorage.setItem("skullcrusher_progress_tab", sub); } catch (_) {} document.querySelector(`.tab-btn[data-tab="${tab}"]`)?.click(); };
+    body.querySelector("#tb-volume")?.addEventListener("click", () => goTab("calendrier", "general"));
+    body.querySelector("#tb-plans")?.addEventListener("click", () => goTab("plans"));
+    body.querySelector("#tb-cal")?.addEventListener("click", () => goTab("calendrier", "history"));
+    if (body.querySelector("#today-goals")) import("./stamps.js").then(m => m.renderTodayGoals(body.querySelector("#today-goals"))).catch(e => console.warn("[Skullcrusher] Objectifs du jour", e));
     import("./gifts.js").then(m => m.renderGiftInbox(body.querySelector("#gift-inbox"), refreshAll));
     const shiftBox = body.querySelector("#plan-shift-box");
     if (shiftBox && pv.card?.bind) pv.card.bind(shiftBox, refreshAll);
-    body.querySelector("#hero").onclick = async (e) => {
+    if (body.querySelector("#hero")) body.querySelector("#hero").onclick = async (e) => {
       if (todo) return startItem(todo, e.currentTarget);
       if (doneToday) return startItem(doneToday, e.currentTarget);
       (await import("./library.js")).openBiblio("plans");
@@ -273,10 +292,11 @@ async function renderStartScreen(container) {
       if (!x.s.today && !x.s.done && !x.s.overdue && !confirm(t("{routine} est prévue un autre jour. La faire maintenant ?", { routine: x.s.routine.name }))) return;
       startItem(x, e.currentTarget);
     });
-    body.querySelector("#start-empty").onclick = (e) => startWorkout(null, null, e.currentTarget);
-    body.querySelector("#pick-routine").onclick = () => openRoutinePicker(routines, allRoutines.filter(r => planIds.has(r.id)));
-    body.querySelector("#go-repmax").onclick = () => setMode("repmax");
-    body.querySelector("#week-hero").onclick = () => openWeekDetail(workouts, refreshAll);
+    const on = (id, fn) => { const el = body.querySelector(id); if (el) el.onclick = fn; };
+    on("#start-empty", (e) => startWorkout(null, null, e.currentTarget));
+    on("#pick-routine", () => openRoutinePicker(routines, allRoutines.filter(r => planIds.has(r.id))));
+    on("#go-repmax", () => setMode("repmax"));
+    on("#week-hero", () => openWeekDetail(workouts, refreshAll));
   };
   draw();
 }

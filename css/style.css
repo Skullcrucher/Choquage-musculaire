@@ -2084,11 +2084,6 @@ html.desktop .num-tile b { font-size: clamp(30px, 2.2vw, 42px); }
 html.desktop .week-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); overflow: visible; margin: 0 0 14px; padding: 0; }
 html.desktop .week-tiles .tile { flex: none; }
 html.desktop .goal-filter { flex-wrap: wrap; overflow: visible; margin: 0 0 14px; padding: 0; }
-/* Aujourd'hui : deux colonnes */
-html.desktop .today-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr); gap: 28px; align-items: start; }
-html.desktop .today-side { position: sticky; top: 12px; }
-html.desktop .today-side .goal-tiles { grid-template-columns: 1fr; }
-html.desktop .today-side .goal-tile { min-height: 96px; }
 html.desktop .hero-tile { min-height: 230px; }
 /* Stats : chiffres + volume côte à côte, graphiques plus hauts */
 html.desktop .stats-top { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
@@ -2098,10 +2093,117 @@ html.desktop .wv-bars { height: 210px; }
 html.desktop .chart-box { height: clamp(260px, 34vh, 420px); }
 /* Fenêtres : verre */
 html.desktop .modal { background: rgba(14, 16, 20, 0.94); border: 1px solid var(--hud-dim); border-radius: 10px; backdrop-filter: blur(18px); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(var(--accent-rgb), 0.08), 0 0 60px -20px rgba(var(--accent-rgb), 0.35); }
-@media (min-width: 1700px) { html.desktop .today-layout { grid-template-columns: minmax(0, 2fr) minmax(380px, 1fr); } }
 @media (prefers-reduced-motion: reduce) { html.desktop .tile:hover, html.desktop .num-tile:hover, html.desktop .hero-tile:hover { transform: none; } }
-html.desktop .today-main .tile-grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 html.desktop .stats-top .num-tiles { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: 1fr; }
 html.desktop #period-chips, html.desktop #mode-chips { display: inline-flex; vertical-align: middle; margin: 4px 28px 4px 0 !important; }
 html.desktop .cal-day { aspect-ratio: auto; height: clamp(54px, calc((100vh - 360px) / 6), 120px); border-radius: 4px; font-variant-numeric: tabular-nums; }
 html.desktop .cal-grid { gap: 6px; }
+
+/* ---------- Aujourd'hui : grille de tuiles personnalisable (1.05) ---------- */
+.title-row { display: flex; align-items: center; gap: 12px; }
+.title-row .section-title { flex: 1; min-width: 0; }
+.today-edit { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(23, 24, 27, 0.92); color: var(--text); font-size: 18px; cursor: pointer; }
+.today-edit.on { background: var(--amber); color: var(--on-accent); border-color: var(--amber); }
+.today-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; margin-bottom: 14px; }
+.tb { position: relative; min-width: 0; container-type: inline-size; }
+.tb-s { grid-column: span 1; } .tb-m { grid-column: span 2; } .tb-l, .tb-xl { grid-column: span 4; }
+html.desktop .today-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+html.desktop .tb-s { grid-column: span 2; } html.desktop .tb-m { grid-column: span 4; } html.desktop .tb-l { grid-column: span 8; } html.desktop .tb-xl { grid-column: span 12; }
+.tb-body > .tile, .tb-body > .hero-tile { width: 100%; }
+.tb-body .week-tiles, .tb-body .today-goals { margin-bottom: 0; }
+.tb-s .tile { min-height: 84px; }
+.tb-m .tile, .tb-l .tile, .tb-xl .tile { min-height: 112px; }
+.tb-m .tile .tile-ic, .tb-l .tile .tile-ic, .tb-xl .tile .tile-ic { font-size: 28px; }
+.tb-m .tile .tile-t, .tb-l .tile .tile-t, .tb-xl .tile .tile-t { font-size: 16px; }
+.tb-m .tile-big, .tb-l .tile-big, .tb-xl .tile-big { font-size: 44px; }
+.tile-big small { font-size: 0.45em; margin-left: 2px; }
+/* Tuile étroite : séance du jour compacte, objectifs empilés */
+@container (max-width: 300px) {
+  .hero-tile { min-height: 120px !important; padding: 14px; }
+  .hero-tile .hero-name { font-size: 22px; }
+  .hero-tile .hero-chips { display: none; }
+  .hero-tile .hero-play { width: 38px; height: 38px; font-size: 15px; }
+  .goal-tiles { grid-template-columns: 1fr; }
+  .goal-tile { min-height: 0; flex-direction: row-reverse; align-items: center; }
+  .week-tiles { margin: 0; padding: 2px 0 4px; }
+}
+@container (max-width: 160px) { .today-goals-head .goal-count { display: none; } }
+/* Mode édition */
+.today-grid.editing .tb-body { pointer-events: none; opacity: 0.85; }
+.today-grid.editing .tb { outline: 1.5px dashed rgba(var(--accent-rgb), 0.7); outline-offset: 3px; border-radius: 20px; }
+.today-grid.editing .tb-body { animation: tbWiggle 2.4s ease-in-out infinite; }
+.today-grid.editing .tb:nth-child(2n) .tb-body { animation-delay: -1.2s; }
+@keyframes tbWiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-0.4deg); } 75% { transform: rotate(0.4deg); } }
+.tb-ctl { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(10, 11, 13, 0.9); border: 1px solid rgba(var(--accent-rgb), 0.5); z-index: 2; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+.tb-ctl button { min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.08); color: var(--text); font: inherit; font-weight: 900; font-size: 13px; cursor: pointer; }
+.tb-ctl button:disabled { opacity: 0.25; cursor: default; }
+.tb-ctl .tb-size { background: var(--amber); color: var(--on-accent); min-width: 34px; }
+.tb-hide { position: absolute; top: -8px; right: -8px; z-index: 3; width: 26px; height: 26px; border-radius: 50%; border: 0; background: #E5484D; color: #fff; font-weight: 900; font-size: 12px; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5); }
+.tb-s .tb-ctl { gap: 2px; padding: 3px; bottom: 4px; } .tb-s .tb-ctl button { min-width: 20px; height: 24px; padding: 0 4px; font-size: 11px; }
+.tb-s .tb-ctl .tb-size { min-width: 24px; }
+@media (prefers-reduced-motion: reduce) { .today-grid.editing .tb-body { animation: none; } }
+.tb-placeholder { min-height: 84px; display: flex; align-items: center; justify-content: center; border-radius: 20px; border: 1px dashed rgba(255, 255, 255, 0.15); color: var(--text-dim); font-weight: 800; font-size: 13px; text-align: center; padding: 10px; }
+.tb-tray { margin-top: 6px; padding: 14px; border-radius: 22px; border: 1px solid rgba(var(--accent-rgb), 0.35); background: rgba(var(--accent-rgb), 0.05); }
+
+/* ---------- Transparence des tuiles (1.05) ---------- */
+.glass-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.glass-opt { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(23, 24, 27, 0.92); color: var(--text); font: inherit; font-weight: 800; font-size: 12.5px; cursor: pointer; }
+.glass-opt.on { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.glass-sw { position: relative; width: 56px; height: 38px; border-radius: 10px; overflow: hidden;
+  background: repeating-linear-gradient(45deg, rgba(var(--accent-rgb), 0.9) 0 6px, rgba(var(--accent-rgb), 0.25) 6px 12px); }
+.glass-sw i { position: absolute; inset: 6px 8px; border-radius: 7px; background: rgba(23, 24, 27, var(--ga)); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(2px); }
+/* Tuiles transparentes : fond lumineux derrière, verre devant */
+html[data-glass] body {
+  background:
+    radial-gradient(70vmax 50vmax at 100% 0%, rgba(var(--accent-rgb), 0.30), transparent 60%),
+    radial-gradient(55vmax 40vmax at 0% 55%, rgba(var(--accent-rgb), 0.22), transparent 65%),
+    radial-gradient(60vmax 45vmax at 100% 90%, rgba(130, 90, 255, 0.20), transparent 65%),
+    radial-gradient(45vmax 35vmax at 40% 30%, rgba(255, 255, 255, 0.04), transparent 70%),
+    #07080A;
+}
+html[data-glass] .tile:not(.light):not(.add),
+html[data-glass] .num-tile, html[data-glass] .card, html[data-glass] .stat-box,
+html[data-glass] .gf-chip:not(.on), html[data-glass] .act:not(.primary), html[data-glass] .today-edit:not(.on), html[data-glass] .glass-opt {
+  background-color: rgba(23, 24, 27, var(--ta)); background-image: none;
+  -webkit-backdrop-filter: blur(var(--tblur)) saturate(1.3); backdrop-filter: blur(var(--tblur)) saturate(1.3);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-glass] .tile.light, html[data-glass] .goal-tile {
+  background: color-mix(in srgb, var(--tile-bg) calc(var(--ta) * 50% + 50%), transparent);
+  -webkit-backdrop-filter: blur(var(--tblur)); backdrop-filter: blur(var(--tblur));
+}
+html[data-glass] .hero-tile:not(.empty) { background: color-mix(in srgb, var(--amber) calc(var(--ta) * 100% + 25%), transparent); -webkit-backdrop-filter: blur(var(--tblur)); backdrop-filter: blur(var(--tblur)); }
+html[data-glass] .tabbar, html[data-glass] .topbar { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+/* Ordinateur : panneaux HUD avec la même transparence */
+html.desktop[data-glass] { --glass: rgba(14, 16, 20, var(--ta)); }
+html.desktop[data-glass] .card, html.desktop[data-glass] .num-tile, html.desktop[data-glass] .stat-box,
+html.desktop[data-glass] .tile:not(.light):not(.on):not(.add):not(.done) {
+  background:
+    linear-gradient(var(--hud), var(--hud)) top left / var(--c) 1.5px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) top left / 1.5px var(--c) no-repeat,
+    linear-gradient(var(--hud), var(--hud)) bottom right / var(--c) 1.5px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) bottom right / 1.5px var(--c) no-repeat,
+    var(--glass);
+}
+html.desktop[data-glass] body {
+  background:
+    radial-gradient(1100px 700px at 90% -5%, rgba(var(--accent-rgb), 0.26), transparent 60%),
+    radial-gradient(900px 600px at 5% 105%, rgba(var(--accent-rgb), 0.18), transparent 60%),
+    radial-gradient(700px 500px at 45% 45%, rgba(120, 80, 255, 0.08), transparent 70%),
+    linear-gradient(rgba(var(--accent-rgb), 0.04) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(var(--accent-rgb), 0.04) 1px, transparent 1px) 0 0 / 48px 48px,
+    #07080A;
+}
+
+/* ---------- Fond d'écran personnel (1.05) ---------- */
+html:root[data-wall] body, html.desktop[data-wall] body {
+  background: linear-gradient(rgba(7, 8, 10, var(--wdim, 0.55)), rgba(7, 8, 10, var(--wdim, 0.55))), var(--wall) center / cover no-repeat, #07080A;
+}
+html[data-wall] body::before { opacity: 0.5; }
+.wall-pick { display: flex; gap: 12px; align-items: center; }
+.wall-thumb { flex: none; width: 74px; height: 110px; border-radius: 14px; border: 1.5px dashed rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.06); display: flex; align-items: center; justify-content: center; font-size: 26px; cursor: pointer; overflow: hidden; }
+.wall-thumb.on { border-style: solid; border-color: var(--amber); background: linear-gradient(rgba(7, 8, 10, var(--wdim, 0.55)), rgba(7, 8, 10, var(--wdim, 0.55))), var(--wall) center / cover no-repeat; }
+.wall-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.wall-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.wall-dims { margin: 0; padding: 0; flex-wrap: wrap; }
+.wall-dims .gf-chip { padding: 6px 11px; font-size: 12px; }
