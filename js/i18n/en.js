@@ -1803,5 +1803,14 @@ export default {
   "sem. 1 partielle": "partial week 1",
   "Après · {date}": "After · {date}",
   "Garder la date": "Keep the date",
-  "Volume": "Volume"
+  "Volume": "Volume",
+  "Transparence des tuiles": "Tile transparency",
+  "Opaque": "Opaque",
+  "Verre": "Glass",
+  "Fantôme": "Ghost",
+  "Fond d'écran": "Wallpaper",
+  "Changer": "Change",
+  "Choisir une photo": "Choose a photo",
+  "Photo impossible à utiliser (trop lourde ou illisible).": "This photo can't be used (too large or unreadable).",
+  "Fort": "Strong"
 };

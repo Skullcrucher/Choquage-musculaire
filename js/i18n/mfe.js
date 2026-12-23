@@ -1802,5 +1802,14 @@ export default {
   "sem. 1 partielle": "sem. 1 pa konple",
   "Après · {date}": "Apre · {date}",
   "Garder la date": "Gard dat-la",
-  "Volume": "Volim"
+  "Volume": "Volim",
+  "Transparence des tuiles": "Transparans tuil",
+  "Opaque": "Opak",
+  "Verre": "Vit",
+  "Fantôme": "Fantom",
+  "Fond d'écran": "Fon ekran",
+  "Changer": "Sanze",
+  "Choisir une photo": "Swazir enn foto",
+  "Photo impossible à utiliser (trop lourde ou illisible).": "Pa kapav servi sa foto-la (tro lour ouswa pa lizib).",
+  "Fort": "For"
 };

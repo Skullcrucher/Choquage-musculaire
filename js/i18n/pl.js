@@ -1812,5 +1812,14 @@ export default {
   "sem. 1 partielle": "niepełny 1. tydz.",
   "Après · {date}": "Po · {date}",
   "Garder la date": "Zachowaj datę",
-  "Volume": "Objętość"
+  "Volume": "Objętość",
+  "Transparence des tuiles": "Przezroczystość kafelków",
+  "Opaque": "Nieprzezroczyste",
+  "Verre": "Szkło",
+  "Fantôme": "Duch",
+  "Fond d'écran": "Tapeta",
+  "Changer": "Zmień",
+  "Choisir une photo": "Wybierz zdjęcie",
+  "Photo impossible à utiliser (trop lourde ou illisible).": "Nie można użyć tego zdjęcia (za duże lub nieczytelne).",
+  "Fort": "Mocne"
 };

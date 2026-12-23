@@ -9,10 +9,11 @@ import { renderReglages } from "./settings.js";
 import { initAuth, renderLoginGate, renderUnauthorizedGate, isAuthorized } from "./auth.js";
 import { t, translateStatic } from "./i18n.js";
 import { esc, DESKTOP_QUERY } from "./utils.js";
-import { applyAccent, loadAccentFromAccount } from "./theme.js";
+import { applyAccent, loadAccentFromAccount, applyGlass, loadGlassFromAccount } from "./theme.js";
 import { EXTRA_RENDER, setupDesktopTabs, visibleTabOrder } from "./desktop-tabs.js";
 
 applyAccent();
+applyGlass();
 
 // Chaque écran affiche son propre gros titre : la barre du haut garde
 // toujours le nom de l'app.
@@ -271,6 +272,7 @@ initAuth((user) => {
     if (!appStarted) {
       appStarted = true;
       loadAccentFromAccount();
+      loadGlassFromAccount();
       switchTab(activeTab);
       refreshTopAvatar();
       // Administrateur : pastille des signalements en attente.

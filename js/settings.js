@@ -2,7 +2,7 @@
 // ONGLET RÉGLAGES — import CSV, bibliothèque d'exercices, export
 // ============================================================
 import * as db from "./db.js";
-import { ACCENTS, currentAccent, currentAccentId, setAccent } from "./theme.js";
+import { ACCENTS, currentAccent, currentAccentId, setAccent, glassPickerHtml, bindGlassPicker, bindWallpaperPicker } from "./theme.js";
 import { icon } from "./icons.js";
 import { importCsvFile } from "./import.js";
 import { toast, openModal, closeModal, restNotificationsEnabled, setRestNotificationsEnabled, resizeImageFile, esc, safeImageUrl, APP_VERSION, healthNoteHtml, forceUpdate, defaultSetType, setDefaultSetType, weekStartsSunday, setWeekStartsSunday, statsAppOnly, setStatsAppOnly } from "./utils.js";
@@ -93,6 +93,10 @@ export async function renderReglages(container) {
       <div class="accent-grid" role="radiogroup" aria-label="${esc(t("Couleur d'accent"))}">
         ${ACCENTS.map(a => `<button type="button" class="accent-swatch ${a.id === currentAccentId() ? "on" : ""}" role="radio" aria-checked="${a.id === currentAccentId()}" data-accent="${a.id}" style="--sw:${a.hex}; --sw-on:${a.on};"><span class="accent-dot"></span><span>${t(a.name)}</span></button>`).join("")}
       </div>
+      <div class="card-title" style="margin-top:16px; font-size:15px;">${t("Transparence des tuiles")}</div>
+      ${glassPickerHtml()}
+      <div class="card-title" style="margin-top:16px; font-size:15px;">${t("Fond d'écran")}</div>
+      <div id="set-wall"></div>
     </div>
 
     <div class="card" data-icon="user" data-sub="${esc(t("Pseudo, photo, profil public"))}">
@@ -275,6 +279,8 @@ export async function renderReglages(container) {
       <div id="exercise-lib"></div>
     </div>
   `;
+  bindGlassPicker(container.querySelector("#set-appearance"), t);
+  bindWallpaperPicker(container.querySelector("#set-wall"), t, (m) => toast(m));
   container.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => {
     const a = setAccent(b.dataset.accent);
     container.querySelectorAll("[data-accent]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });

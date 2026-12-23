@@ -60,3 +60,123 @@ export async function loadAccentFromAccount() {
     if (p?.accent && ACCENTS.some(a => a.id === p.accent) && p.accent !== currentAccentId()) setAccent(p.accent, { sync: false });
   } catch (e) { console.warn("[Skullcrusher] Couleur :", e); }
 }
+
+// ============================================================
+// TRANSPARENCE DES TUILES — Opaque / Verre / Fantôme
+// ============================================================
+// i18n-keys: "Opaque", "Verre", "Fantôme"
+export const GLASS = [
+  { id: "opaque", name: "Opaque", alpha: 1, blur: 0 },
+  { id: "verre", name: "Verre", alpha: 0.55, blur: 14 },
+  { id: "fantome", name: "Fantôme", alpha: 0.22, blur: 20 }
+];
+const GKEY = "skullcrusher_glass";
+const glassById = (id) => GLASS.find(g => g.id === id) || GLASS[0];
+export function currentGlassId() {
+  let id = null;
+  try { id = localStorage.getItem(GKEY); } catch (_) {}
+  return glassById(id).id;
+}
+export function applyGlass(id = currentGlassId()) {
+  const g = glassById(id);
+  const el = document.documentElement;
+  el.style.setProperty("--ta", String(g.alpha));
+  el.style.setProperty("--tblur", g.blur + "px");
+  if (g.id === "opaque") el.removeAttribute("data-glass"); else el.setAttribute("data-glass", g.id);
+  return g;
+}
+export function setGlass(id, { sync = true } = {}) {
+  const g = applyGlass(id);
+  try { localStorage.setItem(GKEY, g.id); } catch (_) {}
+  window.dispatchEvent(new CustomEvent("sc:glass-change", { detail: g.id }));
+  if (sync) import("./db.js").then(m => m.setPrivateData({ glass: g.id })).catch(e => console.warn("[Skullcrusher] Transparence :", e));
+  return g;
+}
+export async function loadGlassFromAccount() {
+  try {
+    const p = await (await import("./db.js")).getPrivateData();
+    if (p?.glass && GLASS.some(g => g.id === p.glass) && p.glass !== currentGlassId()) setGlass(p.glass, { sync: false });
+  } catch (e) { console.warn("[Skullcrusher] Transparence :", e); }
+}
+// Sélecteur en tuiles (Réglages et Aujourd'hui → Modifier).
+export function glassPickerHtml() {
+  const cur = currentGlassId();
+  return `<div class="glass-pick" role="radiogroup">${GLASS.map(g => `<button type="button" class="glass-opt ${g.id === cur ? "on" : ""}" data-glass="${g.id}" role="radio" aria-checked="${g.id === cur}" style="--ga:${g.alpha}"><span class="glass-sw"><i></i></span><span>${g.name}</span></button>`).join("")}</div>`;
+}
+export function bindGlassPicker(root, t = (s) => s) {
+  root.querySelectorAll(".glass-opt span:last-child").forEach((s, i) => { s.textContent = t(GLASS[i].name); });
+  root.querySelectorAll("[data-glass]").forEach(b => b.onclick = () => {
+    setGlass(b.dataset.glass);
+    root.querySelectorAll("[data-glass]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
+  });
+}
+
+// ============================================================
+// FOND D'ÉCRAN PERSONNEL — photo choisie sur l'appareil, réduite et
+// gardée sur cet appareil seulement (jamais envoyée en ligne).
+// ============================================================
+// i18n-keys: "Léger", "Moyen", "Fort"
+const WKEY = "skullcrusher_wallpaper", WDKEY = "skullcrusher_wall_dim";
+export const WALL_DIMS = [{ id: "leger", name: "Léger", v: 0.35 }, { id: "moyen", name: "Moyen", v: 0.55 }, { id: "fort", name: "Fort", v: 0.75 }];
+const wallData = () => { try { return localStorage.getItem(WKEY) || ""; } catch (_) { return ""; } };
+export const hasWallpaper = () => !!wallData();
+export function currentWallDim() { let id = null; try { id = localStorage.getItem(WDKEY); } catch (_) {} return (WALL_DIMS.find(d => d.id === id) || WALL_DIMS[1]).id; }
+export function applyWallpaper() {
+  const el = document.documentElement, data = wallData();
+  if (!data) { el.removeAttribute("data-wall"); el.style.removeProperty("--wall"); return; }
+  el.style.setProperty("--wall", `url("${data}")`);
+  el.style.setProperty("--wdim", String(WALL_DIMS.find(d => d.id === currentWallDim()).v));
+  el.setAttribute("data-wall", "");
+}
+// Réduit la photo (1600 px max, JPEG) pour tenir dans la mémoire de l'appareil.
+export async function setWallpaperFromFile(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error("image");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    let q = 0.82, max = 1600, data = "";
+    for (let k = 0; k < 4; k++) {
+      const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      data = c.toDataURL("image/jpeg", q);
+      if (data.length < 1_400_000) break;
+      max = Math.round(max * 0.75); q -= 0.1;
+    }
+    localStorage.setItem(WKEY, data);
+  } finally { URL.revokeObjectURL(url); }
+  applyWallpaper();
+}
+export function removeWallpaper() { try { localStorage.removeItem(WKEY); } catch (_) {} applyWallpaper(); }
+export function setWallDim(id) { try { localStorage.setItem(WDKEY, id); } catch (_) {} applyWallpaper(); }
+
+// Bloc de réglage (Réglages → Apparence et Aujourd'hui → ✎).
+export function wallpaperPickerHtml(t = (s) => s) {
+  const on = hasWallpaper(), dim = currentWallDim();
+  return `<div class="wall-pick">
+    <label class="wall-thumb ${on ? "on" : ""}">${on ? "" : "🖼"}<input type="file" accept="image/*" class="wall-file" hidden></label>
+    <div class="wall-side">
+      <div class="wall-btns">
+        <button type="button" class="btn btn-secondary btn-sm wall-choose">🖼 ${on ? t("Changer") : t("Choisir une photo")}</button>
+        ${on ? `<button type="button" class="btn btn-secondary btn-sm wall-remove">✕ ${t("Retirer")}</button>` : ""}
+      </div>
+      ${on ? `<div class="goal-filter wall-dims">${WALL_DIMS.map(d => `<button type="button" class="gf-chip ${d.id === dim ? "on" : ""}" data-wdim="${d.id}">${t(d.name)}</button>`).join("")}</div>` : ""}
+    </div>
+  </div>`;
+}
+export function bindWallpaperPicker(box, t = (s) => s, onToast = () => {}) {
+  if (!box) return;
+  const draw = () => { box.innerHTML = wallpaperPickerHtml(t); bind(); };
+  const bind = () => {
+    const input = box.querySelector(".wall-file");
+    box.querySelector(".wall-choose").onclick = () => input.click();
+    input.onchange = async () => {
+      try { await setWallpaperFromFile(input.files[0]); draw(); }
+      catch (e) { console.warn("[Skullcrusher] Fond d'écran", e); onToast(t("Photo impossible à utiliser (trop lourde ou illisible).")); }
+    };
+    box.querySelector(".wall-remove")?.addEventListener("click", () => { removeWallpaper(); draw(); });
+    box.querySelectorAll("[data-wdim]").forEach(b => b.onclick = () => { setWallDim(b.dataset.wdim); draw(); });
+  };
+  draw();
+}
