@@ -1793,5 +1793,14 @@ export default {
   "sem. d'affilée": "sem. swivi",
   "Mois d'avant : {month}": "Mwa avan: {month}",
   "Étoiles": "Zetwal",
-  "Mois d'avant": "Mwa avan"
+  "Mois d'avant": "Mwa avan",
+  "Date de début": "Dat koumansman",
+  "Le plan commencera le {date}": "Plan-la pou koumans {date}",
+  "Lundi prochain": "Lindi prosenn",
+  "1er {month}": "1er {month}",
+  "Quand commencer ?": "Kan pou koumanse?",
+  "sem. 1 partielle": "sem. 1 pa konple",
+  "Après · {date}": "Apre · {date}",
+  "Garder la date": "Gard dat-la",
+  "Volume": "Volim"
 };

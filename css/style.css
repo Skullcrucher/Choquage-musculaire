@@ -1971,3 +1971,137 @@ html.desktop .tabbar { overflow-y: auto; }
 .sheet-ic { color: var(--tile-fg); font-weight: 800; }
 html.desktop .plan-editor #pl-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 0 14px; align-items: start; }
 html.desktop .plan-editor .pick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* ---------- Date de début d'un plan (1.04) ---------- */
+.start-pick { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.start-pick .tile-grid { margin: 0; }
+.start-pick .start-input { margin: 0; }
+.start-says { margin: 0; font-size: 13.5px; color: var(--text-dim); }
+.start-says b { color: var(--amber); text-transform: capitalize; }
+.start-says small { margin-left: 6px; padding: 2px 8px; border-radius: 99px; background: var(--surface-raised); font-size: 11.5px; }
+.start-says small:empty { display: none; }
+@media (max-width: 560px) { .start-pick .tile-grid.g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.start-pick .tile { min-height: 0; padding: 12px; }
+.start-pick .tile-t { overflow-wrap: normal; word-break: keep-all; }
+
+/* ---------- Stats : compact + volume par semaine (1.04) ---------- */
+.chart-box { position: relative; height: 200px; }
+.stats-nums { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.week-vol { padding: 14px 14px 10px; }
+.wv-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.wv-now b { display: block; font-family: 'Anton', sans-serif; font-weight: 400; font-size: 30px; line-height: 1; color: var(--amber); }
+.wv-now span { font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-dim); }
+.wv-now i { font-style: normal; margin-left: 4px; }
+.wv-now i.up { color: var(--green); }
+.wv-now i.down { color: var(--text-dim); }
+.wv-metric { margin: 0; padding: 0; }
+.wv-metric .gf-chip { padding: 6px 10px; font-size: 11.5px; }
+.wv-bars { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; height: 150px; align-items: end; }
+.wv-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; gap: 4px; }
+.wv-bar { width: 100%; max-width: 34px; border-radius: 6px 6px 2px 2px; background: rgba(var(--accent-rgb), 0.35); transition: height .4s cubic-bezier(.2,.8,.2,1); }
+.wv-col.cur .wv-bar { background: var(--amber); box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.55); }
+.wv-v { font-size: 10px; font-weight: 700; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wv-col.cur .wv-v { color: var(--amber); }
+.wv-d { font-size: 9.5px; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wv-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; min-height: 0;
+  background: linear-gradient(to top, transparent calc(var(--avg) - 1px), rgba(255, 255, 255, 0.22) calc(var(--avg) - 1px), rgba(255, 255, 255, 0.22) var(--avg), transparent var(--avg)); }
+@media (max-width: 560px) {
+  .stats-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+  .stats-nums .num-tile { min-height: 62px; padding: 9px 10px; border-radius: 16px; }
+  .stats-nums .num-tile b { font-size: 21px; }
+  .stats-nums .num-tile span { font-size: 9px; }
+  .week-vol { padding: 12px 10px 8px; margin-bottom: 10px; }
+  .wv-now b { font-size: 24px; }
+  .wv-bars { height: 120px; gap: 4px; }
+  .wv-v { font-size: 8.5px; }
+  .wv-d { font-size: 8.5px; }
+  .chart-box { height: 170px; }
+  #period-chips, #mode-chips, #muscle-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 4px 0; }
+  #period-chips .chip, #mode-chips .chip, #muscle-chips .chip { flex: none; padding: 6px 11px; font-size: 12px; }
+}
+
+/* =====================================================================
+   ORDINATEUR — DA futuriste (1.04) : tout l'écran, tuiles adaptatives,
+   panneaux façon HUD (coins lumineux, verre, grille de fond).
+   ===================================================================== */
+html.desktop { --hud: rgba(var(--accent-rgb), 0.85); --hud-dim: rgba(var(--accent-rgb), 0.16); --glass: rgba(14, 16, 20, 0.72); }
+html.desktop body {
+  background:
+    radial-gradient(1200px 700px at 85% -10%, rgba(var(--accent-rgb), 0.10), transparent 60%),
+    radial-gradient(900px 600px at 10% 110%, rgba(var(--accent-rgb), 0.07), transparent 60%),
+    linear-gradient(rgba(var(--accent-rgb), 0.035) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(var(--accent-rgb), 0.035) 1px, transparent 1px) 0 0 / 48px 48px,
+    #07080A;
+}
+/* Pleine largeur */
+html.desktop .view { padding: 0 clamp(24px, 2.6vw, 56px) 56px; }
+html.desktop .view > * { max-width: none; }
+html.desktop .topbar { padding: 16px clamp(24px, 2.6vw, 56px) 8px; }
+/* Barre latérale : verre + liseré néon */
+html.desktop .tabbar {
+  background: linear-gradient(180deg, rgba(10, 12, 15, 0.92), rgba(8, 9, 11, 0.96));
+  backdrop-filter: blur(14px); border-right: 1px solid var(--hud-dim);
+  box-shadow: inset -1px 0 0 rgba(var(--accent-rgb), 0.05), 8px 0 40px -20px rgba(var(--accent-rgb), 0.35);
+}
+html.desktop .tab-btn { letter-spacing: 0.08em; }
+html.desktop .tab-btn.active { background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.02)); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35); }
+html.desktop .tab-btn.active::before { box-shadow: 0 0 12px var(--hud); }
+/* Titres de section : trait lumineux */
+html.desktop .section-title { display: flex; align-items: center; gap: 22px; font-size: clamp(44px, 3.4vw, 64px); }
+html.desktop .section-title::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--hud), transparent); opacity: 0.5; }
+/* Panneaux HUD : coins en équerre lumineux, fond verre */
+html.desktop .card, html.desktop .num-tile, html.desktop .stat-box,
+html.desktop .tile:not(.light):not(.on):not(.add):not(.done) {
+  --c: 14px;
+  background:
+    linear-gradient(var(--hud), var(--hud)) top left / var(--c) 1.5px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) top left / 1.5px var(--c) no-repeat,
+    linear-gradient(var(--hud), var(--hud)) bottom right / var(--c) 1.5px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) bottom right / 1.5px var(--c) no-repeat,
+    var(--glass);
+  border: 1px solid var(--hud-dim); border-radius: 6px;
+  backdrop-filter: blur(10px);
+}
+html.desktop .tile, html.desktop .hero-tile, html.desktop .act, html.desktop .gf-chip, html.desktop .chip { border-radius: 6px; }
+html.desktop .tile.on { border-radius: 6px; }
+html.desktop .tile, html.desktop .card, html.desktop .num-tile, html.desktop .hero-tile { transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s, border-color .18s; }
+html.desktop .tile:hover, html.desktop .num-tile:hover {
+  transform: translateY(-3px); border-color: rgba(var(--accent-rgb), 0.6);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.25), 0 14px 34px -14px rgba(var(--accent-rgb), 0.55);
+}
+html.desktop .hero-tile { clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 28px 100%, 0 calc(100% - 28px)); border-radius: 0; }
+html.desktop .hero-tile:hover { transform: translateY(-2px); filter: brightness(1.06); }
+html.desktop .num-tile b, html.desktop .stat-box .num, html.desktop .tile-big, html.desktop .wv-now b { text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.55); }
+html.desktop .num-tile span, html.desktop .tile-s { letter-spacing: 0.12em; }
+/* Tuiles qui s'adaptent à la largeur */
+html.desktop .tile-grid, html.desktop .tile-grid.g3 { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+html.desktop .tile-grid.g4 { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+html.desktop .pick-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+html.desktop .act-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+html.desktop .num-tiles { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+html.desktop .num-tile { min-height: 108px; padding: 16px; }
+html.desktop .num-tile b { font-size: clamp(30px, 2.2vw, 42px); }
+html.desktop .week-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); overflow: visible; margin: 0 0 14px; padding: 0; }
+html.desktop .week-tiles .tile { flex: none; }
+html.desktop .goal-filter { flex-wrap: wrap; overflow: visible; margin: 0 0 14px; padding: 0; }
+/* Aujourd'hui : deux colonnes */
+html.desktop .today-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr); gap: 28px; align-items: start; }
+html.desktop .today-side { position: sticky; top: 12px; }
+html.desktop .today-side .goal-tiles { grid-template-columns: 1fr; }
+html.desktop .today-side .goal-tile { min-height: 96px; }
+html.desktop .hero-tile { min-height: 230px; }
+/* Stats : chiffres + volume côte à côte, graphiques plus hauts */
+html.desktop .stats-top { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+html.desktop .stats-top .num-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; align-content: start; }
+html.desktop .stats-top .week-vol { margin: 0; }
+html.desktop .wv-bars { height: 210px; }
+html.desktop .chart-box { height: clamp(260px, 34vh, 420px); }
+/* Fenêtres : verre */
+html.desktop .modal { background: rgba(14, 16, 20, 0.94); border: 1px solid var(--hud-dim); border-radius: 10px; backdrop-filter: blur(18px); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(var(--accent-rgb), 0.08), 0 0 60px -20px rgba(var(--accent-rgb), 0.35); }
+@media (min-width: 1700px) { html.desktop .today-layout { grid-template-columns: minmax(0, 2fr) minmax(380px, 1fr); } }
+@media (prefers-reduced-motion: reduce) { html.desktop .tile:hover, html.desktop .num-tile:hover, html.desktop .hero-tile:hover { transform: none; } }
+html.desktop .today-main .tile-grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.desktop .stats-top .num-tiles { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); grid-auto-rows: 1fr; }
+html.desktop #period-chips, html.desktop #mode-chips { display: inline-flex; vertical-align: middle; margin: 4px 28px 4px 0 !important; }
+html.desktop .cal-day { aspect-ratio: auto; height: clamp(54px, calc((100vh - 360px) / 6), 120px); border-radius: 4px; font-variant-numeric: tabular-nums; }
+html.desktop .cal-grid { gap: 6px; }

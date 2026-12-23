@@ -194,12 +194,17 @@ export const blockSessionCount = (b) => blockIds(b).length;
 export const totalWeeks = (plan) => (plan.blocks || []).reduce((n, b) => n + (b.weeks || 0), 0);
 
 // Où en est le plan à une date : semaine (1…), bloc, routine du jour.
-export function planPosition(plan, date = new Date()) {
-  const start = mondayOf(parseDay(plan.start_date));
+// Les semaines sont comptées du lundi, mais le plan ne commence qu'à sa
+// date de début : les jours d'avant (même dans la semaine 1) n'en font pas
+// partie. byWeek : position de la semaine entière (étiquettes de semaine).
+export function planPosition(plan, date = new Date(), { byWeek = false } = {}) {
+  const first = parseDay(plan.start_date);
+  const start = mondayOf(first);
   const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.round((today - start) / DAY_MS);
   const total = totalWeeks(plan);
-  if (days < 0) return { status: "upcoming", week: 0, total, startsIn: Math.ceil(-days) };
+  const before = Math.round((first - today) / DAY_MS);
+  if (days < 0 || (!byWeek && before > 0)) return { status: "upcoming", week: 0, total, startsIn: Math.max(1, before) };
   const weekIdx = Math.floor(days / 7);
   if (weekIdx >= total) return { status: "done", week: total, total };
   let acc = 0;
@@ -594,7 +599,7 @@ function planStats(plan, routines, workouts) {
   const matched = new Map();
   for (let i = 0; i < total; i++) {
     const monday = new Date(start); monday.setDate(start.getDate() + 7 * i);
-    const pos = planPosition(plan, monday);
+    const pos = planPosition(plan, monday, { byWeek: true });
     const slots = weekSessions(plan, monday, routines, workouts);
     slots.forEach(s => { if (s.workout) matched.set(s.workout.id, s.workout); });
     const endOfWeek = new Date(monday); endOfWeek.setDate(monday.getDate() + 7);
@@ -663,7 +668,7 @@ export async function renderPlanTracking(content, { onOpenWorkout } = {}) {
   const status = pos.status === "upcoming" ? t("Commence le {date}", { date: parseDay(plan.start_date).toLocaleDateString(locale(), { day: "numeric", month: "long" }) })
     : pos.status === "done" ? t("Terminé") : t("Semaine {w}/{total} · {block}", { w: pos.week, total: pos.total, block: esc(pos.block.name || t("Bloc {n}", { n: pos.blockIndex + 1 })) });
   const { planGoal, goalInfo } = await import("./tiles.js");
-  const shortStatus = (p) => { const q = planPosition(p); return q.status === "upcoming" ? t("Dans {n} j", { n: q.startsIn }) : q.status === "done" ? t("Terminé") : t("Sem. {w}/{total}", { w: q.week, total: q.total }); };
+  const shortStatus = (p) => { const q = planPosition(p); return q.status === "upcoming" ? upcomingLabel(q, p) : q.status === "done" ? t("Terminé") : t("Sem. {w}/{total}", { w: q.week, total: q.total }); };
   const ordered = plans.slice().sort((a, b) => (b.id === active) - (a.id === active));
   content.innerHTML = `
     ${plans.length > 1 ? `<div class="week-tiles">${ordered.map(p => `<button type="button" class="tile small ${p.id === plan.id ? "on" : ""}" data-track="${esc(p.id)}">
@@ -792,7 +797,7 @@ export async function renderPlans(content) {
     .sort((a, b) => ((b.id === active) - (a.id === active)) || (scheduled.has(b.id) - scheduled.has(a.id)));
   const statusOf = (p) => {
     const pos = planPosition(p);
-    return pos.status === "upcoming" ? t("Dans {n} j", { n: pos.startsIn }) : pos.status === "done" ? t("Terminé") : t("Sem. {w}/{total}", { w: pos.week, total: pos.total });
+    return pos.status === "upcoming" ? upcomingLabel(pos, p) : pos.status === "done" ? t("Terminé") : t("Sem. {w}/{total}", { w: pos.week, total: pos.total });
   };
   content.innerHTML = `
     <div id="gift-inbox"></div>
@@ -846,6 +851,13 @@ export async function renderPlans(content) {
       const [{ planTemplateFrom }, { openSendModal }] = await Promise.all([import("./plan-share.js"), import("./gifts.js")]);
       openSendModal("plan", p.name, planTemplateFrom(p, routines));
     },
+    async date(p) {
+      const v = await askStartDate(p, { title: t("Date de début") });
+      if (!v || v === p.start_date) return;
+      await savePlans(plans.map(x => x.id === p.id ? { ...x, start_date: v, shift_declined_week: null } : x), null, activeIds);
+      toast(t("Le plan commencera le {date}", { date: parseDay(v).toLocaleDateString(locale(), { day: "numeric", month: "long" }) }));
+      refresh();
+    },
     async shift(p) {
       if (!confirm(t("Décaler ce plan d'une semaine ? Toutes les semaines suivantes sont repoussées de 7 jours."))) return;
       await shiftPlan(p.id, 1);
@@ -891,6 +903,7 @@ export async function renderPlans(content) {
         ${actionsHtml([
           ["activate", on ? "⏸" : "▶", on ? t("Arrêter") : t("Activer"), on ? "" : "primary"],
           ["view", "🗓", t("Semaines")],
+          ["date", "📅", t("Début")],
           ["edit", "✏️", t("Modifier")],
           rs.length ? ["replace", "🔁", t("Remplacer")] : null,
           ["share", "🌍", t("Partager")],
@@ -909,12 +922,94 @@ export async function renderPlans(content) {
   }
 }
 
+// « Dans 3 j » ou, plus loin, « Dès le 1 févr. ».
+const upcomingLabel = (pos, plan) => pos.startsIn > 6
+  ? t("Dès le {date}", { date: parseDay(plan.start_date).toLocaleDateString(locale(), { day: "numeric", month: "short" }) })
+  : t("Dans {n} j", { n: pos.startsIn });
+
+// ---------- Date de début : tuiles rapides + calendrier ----------
+const fmtLong = (d) => d.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+export function startChoices() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const mon = mondayOf(today); if (mon <= today) mon.setDate(mon.getDate() + 7);
+  const m1 = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  const m2 = new Date(today.getFullYear(), today.getMonth() + 2, 1);
+  const month = (d) => d.toLocaleDateString(locale(), { month: "long" });
+  // i18n-keys: "Aujourd'hui", "Lundi prochain", "1er {month}"
+  return [
+    ["☀️", t("Aujourd'hui"), dayStr(today)],
+    ["⏭", t("Lundi prochain"), dayStr(mon)],
+    ["📅", t("1er {month}", { month: month(m1) }), dayStr(m1)],
+    ["🗓", t("1er {month}", { month: month(m2) }), dayStr(m2)]
+  ];
+}
+export function startPickerHtml(value) {
+  return `<div class="start-pick">
+    <div class="tile-grid g4">${startChoices().map(([ic, label, v]) => `<button type="button" class="tile small ${v === value ? "on" : ""}" data-start="${v}"><span class="tile-ic">${ic}</span><span class="tile-t">${esc(label)}</span></button>`).join("")}</div>
+    <input type="date" class="start-input" value="${esc(value)}">
+    <p class="start-says">▶ <b>${esc(fmtLong(parseDay(value)))}</b> <small>${parseDay(value).getDay() === 1 ? "" : esc(t("sem. 1 partielle"))}</small></p>
+  </div>`;
+}
+// Le sélecteur se relie tout seul (délégation sur le document), où qu'il
+// soit affiché ; bindStartPicker renvoie une fonction qui lit la date.
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
+function syncStartPick(box) {
+  const v = box.querySelector(".start-input").value;
+  box.querySelectorAll("[data-start]").forEach(b => b.classList.toggle("on", b.dataset.start === v));
+  if (!isDay(v)) return;
+  box.querySelector(".start-says b").textContent = fmtLong(parseDay(v));
+  box.querySelector(".start-says small").textContent = parseDay(v).getDay() === 1 ? "" : t("sem. 1 partielle");
+}
+if (typeof document !== "undefined" && !window.__startPickBound) {
+  window.__startPickBound = true;
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.(".start-pick [data-start]");
+    if (!b) return;
+    const box = b.closest(".start-pick");
+    box.querySelector(".start-input").value = b.dataset.start;
+    syncStartPick(box);
+  });
+  document.addEventListener("change", (e) => {
+    const box = e.target.closest?.(".start-pick");
+    if (box && e.target.classList.contains("start-input")) syncStartPick(box);
+  });
+}
+export function bindStartPicker(root) {
+  const input = root.querySelector(".start-pick .start-input");
+  return () => isDay(input?.value) ? input.value : null;
+}
+// Fenêtre « Quand commencer ? » ; résout la date (AAAA-MM-JJ) ou null.
+export async function askStartDate(plan, { title } = {}) {
+  const { openSheet } = await import("./tiles.js");
+  const today = dayStr(new Date());
+  const def = plan?.start_date && plan.start_date >= today ? plan.start_date : startChoices()[1][2];
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; resolve(v); };
+    openSheet({ icon: "📅", title: title || t("Quand commencer ?"), sub: esc(plan?.name || "") }, (m) => {
+      m.insertAdjacentHTML("beforeend", `${startPickerHtml(def)}
+        <button type="button" class="btn btn-primary" id="sd-ok" style="margin-top:14px; width:100%;">▶ ${esc(t("Valider"))}</button>`);
+      const read = bindStartPicker(m);
+      m.querySelector("#sd-ok").onclick = () => { const v = read(); if (!v) return; finish(v); closeModal(); };
+      // Fermeture sans valider : annulé.
+      const onClose = () => { if (!document.body.contains(m)) { window.removeEventListener("sc:modal-close", onClose); finish(null); } };
+      window.addEventListener("sc:modal-close", onClose);
+    });
+  });
+}
+
 // ---------- Programmer un plan (sans désactiver les autres) ----------
 // Plans programmés qui chevauchent ses dates : proposer de le faire
 // commencer après eux, ou de l'activer quand même (il prend le relais
 // pendant le chevauchement).
 async function activatePlan(plan, plans, activeIds, onDone) {
   if (!plan) return;
+  const chosen = await askStartDate(plan);
+  if (!chosen) return;
+  if (chosen !== plan.start_date) {
+    plan = { ...plan, start_date: chosen, shift_declined_week: null };
+    plans = plans.map(p => p.id === plan.id ? plan : p);
+  }
   const fmt = (d) => d.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
   const start = mondayOf(parseDay(plan.start_date)), end = planEnd(plan);
   const overlaps = activeIds.map(id => plans.find(p => p.id === id))
@@ -925,29 +1020,25 @@ async function activatePlan(plan, plans, activeIds, onDone) {
     await savePlans(list, null, [...activeIds, plan.id]);
     const p = list.find(x => x.id === plan.id);
     toast(planPosition(p).status === "upcoming"
-      ? t("« {plan} » programmé : il commencera le {date}", { plan: p.name, date: fmt(mondayOf(parseDay(p.start_date))) })
+      ? t("« {plan} » programmé : il commencera le {date}", { plan: p.name, date: fmt(parseDay(p.start_date)) })
       : t("Plan activé : il s'affiche dans l'onglet Séance"));
     onDone?.();
   };
   if (!overlaps.length) return save(asMain(plans));
   // Commencer après le dernier plan qui chevauche.
   const after = new Date(Math.max(...overlaps.map(p => +planEnd(p))));
-  openModal(`
-    <h3>📅 ${t("Programmer « {plan} »", { plan: esc(plan.name) })}</h3>
-    <p class="muted" style="margin-top:0;">${t("Ses dates chevauchent un plan déjà programmé :")}</p>
-    <ul class="muted" style="font-size:13px; padding-left:18px;">${overlaps.map(p => `<li><b>${esc(p.name)}</b> — ${t("du {from} au {to}", { from: fmt(mondayOf(parseDay(p.start_date))), to: fmt(new Date(+planEnd(p) - 86400000)) })}</li>`).join("")}</ul>
-    <button class="btn btn-primary" id="ap-after">${t("Le commencer après, le {date}", { date: fmt(after) })}</button>
-    <button class="btn btn-primary" id="ap-par" style="margin-top:8px;">⇉ ${t("Le suivre en parallèle (ex. un plan cardio en plus de ton plan muscu)")}</button>
-    <button class="btn btn-secondary" id="ap-now" style="margin-top:8px;">${t("Garder ses dates (il prend le relais pendant le chevauchement)")}</button>
-    <button class="btn btn-secondary" id="ap-cancel" style="margin-top:8px;">${t("Annuler")}</button>
-  `, (m) => {
-    m.querySelector("#ap-cancel").onclick = closeModal;
-    m.querySelector("#ap-now").onclick = async () => { closeModal(); await save(asMain(plans)); };
-    m.querySelector("#ap-par").onclick = async () => { closeModal(); await save(plans.map(p => p.id === plan.id ? { ...p, parallel: true } : p)); };
-    m.querySelector("#ap-after").onclick = async () => {
-      closeModal();
-      await save(asMain(plans).map(p => p.id === plan.id ? { ...p, start_date: dayStr(after), shift_declined_week: null } : p));
-    };
+  const short = (d) => d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+  const { openSheet, actionsHtml } = await import("./tiles.js");
+  openSheet({ icon: "📅", title: plan.name, sub: overlaps.map(p => `⚠️ ${esc(p.name)} · ${short(parseDay(p.start_date))} → ${short(new Date(+planEnd(p) - 86400000))}`).join("<br>") }, (m) => {
+    m.insertAdjacentHTML("beforeend", actionsHtml([
+      ["after", "⏭", t("Après · {date}", { date: short(after) }), "primary"],
+      ["par", "⇉", t("En parallèle")],
+      ["now", "⇆", t("Garder la date")]
+    ]));
+    const go = (list) => async () => { closeModal(); await save(list); };
+    m.querySelector('[data-act="now"]').onclick = go(asMain(plans));
+    m.querySelector('[data-act="par"]').onclick = go(plans.map(p => p.id === plan.id ? { ...p, parallel: true } : p));
+    m.querySelector('[data-act="after"]').onclick = go(asMain(plans).map(p => p.id === plan.id ? { ...p, start_date: dayStr(after), shift_declined_week: null } : p));
   });
 }
 
@@ -1130,8 +1221,8 @@ async function openPlanEditor(plan, allRoutines, onSaved) {
     <h3>📅 ${plan ? t("Modifier le plan") : t("Nouveau plan")}</h3>
     <label>${t("Nom")}</label>
     <input id="pl-name" maxlength="60" value="${esc(state.name)}" placeholder="${t("ex : Prise de force 12 semaines")}">
-    <label>${t("Début (lundi de la semaine 1)")}</label>
-    <input id="pl-start" type="date" value="${esc(state.start_date)}">
+    <label>${t("Début du plan")}</label>
+    ${startPickerHtml(state.start_date)}
     <div id="pl-blocks"></div>
     <button class="btn btn-secondary btn-sm" id="pl-add-block" style="margin-top:6px;">+ ${t("Ajouter un bloc")}</button>
     <p class="muted" id="pl-total" style="font-size:13px;"></p>
@@ -1141,6 +1232,7 @@ async function openPlanEditor(plan, allRoutines, onSaved) {
     </div>
   `, (m) => {
     m.classList.add("modal-wide", "plan-editor"); // ordinateur : plus large
+    const readStart = bindStartPicker(m);
     const readBlocks = () => {
       m.querySelectorAll("[data-block]").forEach(el => {
         const b = state.blocks[+el.dataset.block];
@@ -1242,7 +1334,7 @@ async function openPlanEditor(plan, allRoutines, onSaved) {
     m.querySelector("#pl-save").onclick = async (e) => {
       readBlocks();
       state.name = m.querySelector("#pl-name").value.trim().slice(0, 60);
-      state.start_date = m.querySelector("#pl-start").value || state.start_date;
+      state.start_date = readStart() || state.start_date;
       if (!state.name) { toast(t("Donne un nom au plan")); return; }
       if (!state.blocks.some(b => blockSessionCount(b))) { toast(t("Place au moins une séance dans la semaine")); return; }
       if (totalWeeks(state) > 104) { toast(t("104 semaines maximum")); return; }
