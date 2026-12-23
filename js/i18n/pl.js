@@ -1821,5 +1821,6 @@ export default {
   "Changer": "Zmień",
   "Choisir une photo": "Wybierz zdjęcie",
   "Photo impossible à utiliser (trop lourde ou illisible).": "Nie można użyć tego zdjęcia (za duże lub nieczytelne).",
-  "Fort": "Mocne"
+  "Fort": "Mocne",
+  "Maintiens une tuile et fais-la glisser": "Przytrzymaj kafelek i przeciągnij"
 };
