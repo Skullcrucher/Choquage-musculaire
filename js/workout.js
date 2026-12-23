@@ -249,6 +249,7 @@ async function renderStartScreen(container) {
     body.innerHTML = `
       <div id="gift-inbox"></div>
       ${pv?.card?.shiftHtml ? `<div id="plan-shift-box">${pv.card.shiftHtml}</div>` : ""}
+      <div class="today-layout"><div class="today-main">
       ${heroHtml()}
       ${weekHtml()}
       <div class="tile-grid g4">
@@ -257,7 +258,7 @@ async function renderStartScreen(container) {
         <button type="button" class="tile small" id="go-repmax"><span class="tile-ic">🏆</span><span class="tile-t">${t("Rep max")}</span></button>
         <button type="button" class="tile small" id="week-hero"><span class="tile-big">${weekCount}</span><span class="tile-t">${t("Semaine")}</span></button>
       </div>
-      <div id="today-goals"></div>`;
+      </div><div class="today-side"><div id="today-goals"></div></div></div>`;
     import("./stamps.js").then(m => m.renderTodayGoals(body.querySelector("#today-goals"))).catch(e => console.warn("[Skullcrusher] Objectifs du jour", e));
     import("./gifts.js").then(m => m.renderGiftInbox(body.querySelector("#gift-inbox"), refreshAll));
     const shiftBox = body.querySelector("#plan-shift-box");

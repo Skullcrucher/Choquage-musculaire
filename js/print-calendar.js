@@ -129,7 +129,7 @@ export async function openPrintCalendar(month = new Date()) {
       if (!planCtx) return "";
       const plan = planOfWeek(planCtx, monday);
       if (!plan) return "";
-      const pos = planCtx.planPosition(plan, monday);
+      const pos = planCtx.planPosition(plan, monday, { byWeek: true });
       if (pos.status !== "running") return "";
       const g = planCtx.BLOCK_GOALS[planCtx.blockGoal(pos.block)];
       return `<div class="pc-week"><b>${t("Sem. {n}", { n: pos.week })}</b>${g ? `<span>${g.icon} ${esc(t(g.label))}</span>` : ""}${pos.block?.name && (!g || pos.block.name.trim().toLowerCase() !== t(g.label).toLowerCase()) ? `<small>${esc(pos.block.name)}</small>` : ""}</div>`;
@@ -243,7 +243,11 @@ async function loadPlan() {
   } catch (e) { console.warn("[Skullcrusher] Calendrier : plan", e); return null; }
 }
 // Plan qui couvre la semaine du lundi donné.
-const planOfWeek = (ctx, monday) => { const mid = new Date(monday); mid.setDate(monday.getDate() + 3); return ctx.planAt(ctx.state, mid) || ctx.planAt(ctx.state, monday); };
+const planOfWeek = (ctx, monday) => {
+  // Le plan peut commencer en milieu de semaine : on regarde chaque jour.
+  for (const k of [3, 0, 1, 2, 4, 5, 6]) { const d = new Date(monday); d.setDate(monday.getDate() + k); const p = ctx.planAt(ctx.state, d); if (p) return p; }
+  return null;
+};
 // Séances prévues (à partir d'aujourd'hui) du mois : [["AAAA-MM-JJ", routine]].
 function plannedOf(ctx, y, m, workouts) {
   const out = [];

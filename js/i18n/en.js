@@ -1794,5 +1794,14 @@ export default {
   "sem. d'affilée": "wk in a row",
   "Mois d'avant : {month}": "Previous month: {month}",
   "Étoiles": "Stars",
-  "Mois d'avant": "Previous month"
+  "Mois d'avant": "Previous month",
+  "Date de début": "Start date",
+  "Le plan commencera le {date}": "The plan will start on {date}",
+  "Lundi prochain": "Next Monday",
+  "1er {month}": "{month} 1st",
+  "Quand commencer ?": "When to start?",
+  "sem. 1 partielle": "partial week 1",
+  "Après · {date}": "After · {date}",
+  "Garder la date": "Keep the date",
+  "Volume": "Volume"
 };

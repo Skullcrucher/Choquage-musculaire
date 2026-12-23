@@ -6,7 +6,7 @@
 import * as db from "./db.js";
 import { toast, openModal, closeModal, esc } from "./utils.js";
 import { invalidate } from "./cache.js";
-import { getPlans, savePlans, dayStr, mondayOf, dowOf, MAX_PLANS, totalWeeks, dayIds, packDay, blockIds, blockSessionCount } from "./plans.js";
+import { getPlans, savePlans, dayStr, mondayOf, dowOf, MAX_PLANS, totalWeeks, dayIds, packDay, blockIds, blockSessionCount, startPickerHtml, bindStartPicker } from "./plans.js";
 import { t, locale } from "./i18n.js";
 
 const dowLabel = (dow, style = "short") => new Date(2024, 0, dow).toLocaleDateString(locale(), { weekday: style });
@@ -122,12 +122,11 @@ export function nextMondayStr() {
 }
 export function startFieldHtml() {
   return `
-    <label style="display:block; margin-top:12px;">${t("Début du plan")}
-      <input type="date" id="plan-start-add" value="${nextMondayStr()}">
-    </label>
+    <label style="display:block; margin-top:12px;">${t("Début du plan")}</label>
+    ${startPickerHtml(nextMondayStr())}
     <p class="muted" style="font-size:12px; margin:4px 0 0;">${t("Déjà commencé ? Mets une date passée, puis associe tes séances déjà faites dans Calendrier → Plan en cours.")}</p>`;
 }
-export const readStartField = (m) => /^\d{4}-\d{2}-\d{2}$/.test(m.querySelector("#plan-start-add")?.value || "") ? m.querySelector("#plan-start-add").value : null;
+export const readStartField = (m) => bindStartPicker(m)();
 
 export async function addPlanFromTemplate(tpl, { activate = false, start: startDate = null } = {}) {
   const { plans, active } = await getPlans();

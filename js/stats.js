@@ -132,12 +132,16 @@ export async function renderGeneralStats(container) {
 
   if (!container.isConnected) return;
   container.innerHTML = `
-    <div class="stat-grid">
-      <div class="stat-box"><span class="num">${counted.length}</span><span class="lbl">${t("séances")}</span></div>
-      <div class="stat-box"><span class="num">${Math.round(totalTonnage / 1000)}</span><span class="lbl">${t("tonnes soulevées")}</span></div>
-      <div class="stat-box"><span class="num">${totalSets}</span><span class="lbl">${t("séries loggées")}</span></div>
+    <div class="stats-top">
+      <div class="num-tiles stats-nums">
+        <div class="num-tile"><b>${counted.length}</b><span>${t("séances")}</span></div>
+        <div class="num-tile"><b>${Math.round(totalTonnage / 1000)}<small>t</small></b><span>${t("soulevés")}</span></div>
+        <div class="num-tile"><b>${totalSets}</b><span>${t("séries")}</span></div>
+        ${kcal30 ? `<div class="num-tile"><b>${kcal7.toLocaleString(locale())}</b><span>🔥 kcal · ${t("7 jours")}</span></div>
+        <div class="num-tile"><b>${kcal30.toLocaleString(locale())}</b><span>🔥 kcal · ${t("30 jours")}</span></div>` : ""}
+      </div>
+      <div class="card week-vol" id="week-vol"></div>
     </div>
-    ${kcal30 ? `<div class="num-tiles" style="grid-template-columns:repeat(2,minmax(0,1fr));"><div class="num-tile"><b>≈${kcal7.toLocaleString(locale())}</b><span>🔥 kcal · ${t("7 jours")}</span></div><div class="num-tile"><b>≈${kcal30.toLocaleString(locale())}</b><span>🔥 kcal · ${t("30 jours")}</span></div></div>` : ""}
 
     <div class="card">
       <div class="chip-row" id="period-chips">
@@ -153,6 +157,7 @@ export async function renderGeneralStats(container) {
     <div id="stats-content"></div>
   `;
 
+  drawWeekVolume(container.querySelector("#week-vol"), counted);
   const ctx = { container, exercises, exerciseNames, muscleGroups };
   container.querySelectorAll("#period-chips .chip").forEach(chip => {
     chip.onclick = () => {
@@ -170,6 +175,49 @@ export async function renderGeneralStats(container) {
   });
 
   await drawContent(ctx);
+}
+
+// ==================== VOLUME PAR SEMAINE ====================
+// Tonnage, séries ou séances des 12 dernières semaines (8 sur téléphone),
+// semaine en cours en surbrillance, écart avec la semaine d'avant.
+let volMetric = (() => { try { return localStorage.getItem("skullcrusher_vol_metric") || "kg"; } catch (_) { return "kg"; } })();
+function drawWeekVolume(box, sessions) {
+  if (!box) return;
+  const n = window.matchMedia("(max-width: 560px)").matches ? 8 : 12;
+  const monday = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+  const cur = monday(new Date());
+  const weeks = Array.from({ length: n }, (_, i) => { const d = new Date(cur); d.setDate(d.getDate() - 7 * (n - 1 - i)); return { d, kg: 0, sets: 0, n: 0 }; });
+  const first = +weeks[0].d;
+  sessions.forEach(w => {
+    const st = new Date(w.start_time); if (+st < first) return;
+    const i = Math.round((+monday(st) - first) / (7 * 86400000));
+    if (i < 0 || i >= n) return;
+    weeks[i].kg += sessionTonnage(w); weeks[i].sets += w.total_sets || 0; weeks[i].n++;
+  });
+  const metrics = { kg: ["🏋️", t("Volume")], sets: ["▦", t("Séries")], n: ["✓", t("Séances")] };
+  const val = (w) => w[volMetric] || 0;
+  const fmt = (v) => volMetric === "kg" ? (v >= 1000 ? (v / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }) + " t" : Math.round(v) + " kg") : String(v);
+  const max = Math.max(1, ...weeks.map(val));
+  const last = val(weeks[n - 1]), prev = val(weeks[n - 2]);
+  const avg = weeks.slice(0, n - 1).reduce((a, w) => a + val(w), 0) / (n - 1);
+  const delta = prev ? Math.round((last - prev) / prev * 100) : null;
+  box.innerHTML = `
+    <div class="wv-head">
+      <div class="wv-now"><b>${fmt(last)}</b><span>${t("cette semaine")}${delta !== null ? ` <i class="${delta >= 0 ? "up" : "down"}">${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta)} %</i>` : ""}</span></div>
+      <div class="goal-filter wv-metric">${Object.entries(metrics).map(([k, [ic, l]]) => `<button type="button" class="gf-chip ${k === volMetric ? "on" : ""}" data-vm="${k}">${ic} ${esc(l)}</button>`).join("")}</div>
+    </div>
+    <div class="wv-bars" style="--avg:${(avg / max * 100).toFixed(1)}%">
+      ${weeks.map((w, i) => `<div class="wv-col ${i === n - 1 ? "cur" : ""}" title="${esc(w.d.toLocaleDateString(locale(), { day: "numeric", month: "short" }))} · ${esc(fmt(val(w)))}">
+        <span class="wv-v">${val(w) ? fmt(val(w)).replace(" kg", "").replace(" t", "t") : ""}</span>
+        <span class="wv-track"><span class="wv-bar" style="height:${Math.max(2, val(w) / max * 100).toFixed(1)}%"></span></span>
+        <span class="wv-d">${w.d.getDate()}/${w.d.getMonth() + 1}</span>
+      </div>`).join("")}
+    </div>`;
+  box.querySelectorAll("[data-vm]").forEach(b => b.onclick = () => {
+    volMetric = b.dataset.vm;
+    try { localStorage.setItem("skullcrusher_vol_metric", volMetric); } catch (_) {}
+    drawWeekVolume(box, sessions);
+  });
 }
 
 let drawToken = 0;
@@ -232,8 +280,7 @@ function drawMuscleView(content, sets, exercises, muscleGroups) {
         <div class="chip ${state.muscle === "all" ? "active" : ""}" data-muscle="all">${t("Tous")}</div>
         ${muscleGroups.map(g => `<div class="chip ${state.muscle === g ? "active" : ""}" data-muscle="${esc(g)}">${esc(t(g))}</div>`).join("")}
       </div>
-      <div style="height:10px"></div>
-      <canvas id="muscle-canvas" height="220"></canvas>
+      <div class="chart-box"><canvas id="muscle-canvas"></canvas></div>
       <div id="muscle-exlist" style="margin-top:14px;"></div>
     </div>
   `;
@@ -310,7 +357,7 @@ function drawExerciseView(content, exerciseSetsAll, ctx) {
         ${exerciseNames.map(n => `<option value="${esc(n)}" ${n === state.exercise ? "selected" : ""}>${esc(n)}</option>`).join("")}
       </select>
       <button class="btn btn-secondary btn-sm" id="exercise-sheet-btn" style="margin-top:10px;">${t("Voir la fiche de l'exercice")}</button>
-      <canvas id="exercise-canvas" height="220" style="margin-top:12px;"></canvas>
+      <div class="chart-box" style="margin-top:12px;"><canvas id="exercise-canvas"></canvas></div>
       <div id="exercise-1rm" class="muted" style="margin-top:10px;"></div>
       ${healthNoteHtml()}
     </div>
@@ -376,7 +423,7 @@ function drawCustomView(content, allSets, exercises, exerciseNames, muscleGroups
         ${X_DIMENSIONS.map(d => `<option value="${d.key}" ${state.customX === d.key ? "selected" : ""}>${t(d.label)}</option>`).join("")}
       </select>
       <div id="custom-scope-wrap"></div>
-      <canvas id="custom-canvas" height="240" style="margin-top:14px;"></canvas>
+      <div class="chart-box" style="margin-top:14px;"><canvas id="custom-canvas"></canvas></div>
       <p class="muted" id="custom-note" style="margin-top:8px;"></p>
     </div>
   `;
@@ -507,6 +554,7 @@ function renderCustomChart(content, allSets, exercises) {
 function chartOptions(showLegend, legendLabels = false) {
   return {
     responsive: true,
+    maintainAspectRatio: false,
     plugins: { legend: { display: showLegend, labels: { color: "#EEEDEB" } } },
     scales: {
       x: { ticks: { color: "#8D8D92" }, grid: { display: false } },

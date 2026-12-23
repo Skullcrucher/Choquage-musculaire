@@ -1803,5 +1803,14 @@ export default {
   "sem. d'affilée": "tyg. z rzędu",
   "Mois d'avant : {month}": "Poprzedni miesiąc: {month}",
   "Étoiles": "Gwiazdki",
-  "Mois d'avant": "Poprzedni miesiąc"
+  "Mois d'avant": "Poprzedni miesiąc",
+  "Date de début": "Data rozpoczęcia",
+  "Le plan commencera le {date}": "Plan rozpocznie się {date}",
+  "Lundi prochain": "Następny poniedziałek",
+  "1er {month}": "1 {month}",
+  "Quand commencer ?": "Kiedy zacząć?",
+  "sem. 1 partielle": "niepełny 1. tydz.",
+  "Après · {date}": "Po · {date}",
+  "Garder la date": "Zachowaj datę",
+  "Volume": "Objętość"
 };
