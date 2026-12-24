@@ -143,6 +143,8 @@ export async function renderGeneralStats(container) {
       <div class="card week-vol" id="week-vol"></div>
     </div>
 
+    <div id="charts-board" class="charts-board"></div>
+
     <div class="card">
       <div class="chip-row" id="period-chips">
         ${PERIODS.map(p => `<div class="chip ${state.periodWeeks === p.weeks ? "active" : ""}" data-weeks="${p.weeks ?? ""}">${t(p.label)}</div>`).join("")}
@@ -158,6 +160,7 @@ export async function renderGeneralStats(container) {
   `;
 
   drawWeekVolume(container.querySelector("#week-vol"), counted);
+  import("./charts-board.js").then(m => m.renderChartsBoard(container.querySelector("#charts-board"))).catch(e => console.warn("[Skullcrusher] Diagrammes", e));
   const ctx = { container, exercises, exerciseNames, muscleGroups };
   container.querySelectorAll("#period-chips .chip").forEach(chip => {
     chip.onclick = () => {
