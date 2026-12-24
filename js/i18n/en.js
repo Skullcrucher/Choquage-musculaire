@@ -1813,5 +1813,9 @@ export default {
   "Choisir une photo": "Choose a photo",
   "Photo impossible à utiliser (trop lourde ou illisible).": "This photo can't be used (too large or unreadable).",
   "Fort": "Strong",
-  "Maintiens une tuile et fais-la glisser": "Hold a tile and drag it"
+  "Maintiens une tuile et fais-la glisser": "Hold a tile and drag it",
+  "Cadrer": "Crop",
+  "Cadrer le fond": "Crop the wallpaper",
+  "Glisse pour cadrer, pince pour zoomer": "Drag to frame, pinch to zoom",
+  "Recentrer": "Recenter"
 };
