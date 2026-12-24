@@ -2200,7 +2200,7 @@ html.desktop[data-glass] body {
 
 /* ---------- Fond d'écran personnel (1.05) ---------- */
 html:root[data-wall] body, html.desktop[data-wall] body {
-  background: linear-gradient(rgba(7, 8, 10, var(--wdim, 0.55)), rgba(7, 8, 10, var(--wdim, 0.55))), var(--wall) center / cover no-repeat, #07080A;
+  background: linear-gradient(rgba(7, 8, 10, var(--wdim, 0.55)), rgba(7, 8, 10, var(--wdim, 0.55))), var(--wall) var(--wpos, center) / var(--wsize, cover) no-repeat, #07080A;
 }
 html[data-wall] body::before { opacity: 0.5; }
 .wall-pick { display: flex; gap: 12px; align-items: center; }
@@ -2210,3 +2210,16 @@ html[data-wall] body::before { opacity: 0.5; }
 .wall-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .wall-dims { margin: 0; padding: 0; flex-wrap: wrap; }
 .wall-dims .gf-chip { padding: 6px 11px; font-size: 12px; }
+
+/* Cadrer le fond d'écran (1.07) */
+.wf-stage { display: flex; justify-content: center; margin: 4px 0 14px; }
+.wf-frame { position: relative; overflow: hidden; border-radius: 18px; border: 2px solid var(--amber); box-shadow: 0 0 30px rgba(var(--accent-rgb), 0.3); touch-action: none; cursor: grab; background: #07080A; }
+.wf-frame:active { cursor: grabbing; }
+.wf-img { position: absolute; inset: 0; background-repeat: no-repeat; }
+.wf-dim { position: absolute; inset: 0; pointer-events: none; }
+.wf-mock { position: absolute; inset: 14% 8% auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6%; pointer-events: none; opacity: 0.5; }
+.wf-mock i { display: block; aspect-ratio: 1.6; border-radius: 10px; background: rgba(23, 24, 27, var(--ta, 0.9)); border: 1px solid rgba(255, 255, 255, 0.15); }
+.wf-mock i:first-child { grid-column: span 2; aspect-ratio: 3.2; background: rgba(var(--accent-rgb), 0.7); }
+.wf-zoom { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 900; color: var(--text-dim); }
+.wf-zoom input { flex: 1; accent-color: var(--amber); }
+.wf-zoom b { min-width: 40px; text-align: right; color: var(--amber); font-variant-numeric: tabular-nums; }

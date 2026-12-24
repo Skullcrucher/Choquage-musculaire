@@ -1822,5 +1822,9 @@ export default {
   "Choisir une photo": "Wybierz zdjęcie",
   "Photo impossible à utiliser (trop lourde ou illisible).": "Nie można użyć tego zdjęcia (za duże lub nieczytelne).",
   "Fort": "Mocne",
-  "Maintiens une tuile et fais-la glisser": "Przytrzymaj kafelek i przeciągnij"
+  "Maintiens une tuile et fais-la glisser": "Przytrzymaj kafelek i przeciągnij",
+  "Cadrer": "Kadruj",
+  "Cadrer le fond": "Kadruj tapetę",
+  "Glisse pour cadrer, pince pour zoomer": "Przeciągnij, by kadrować, uszczypnij, by powiększyć",
+  "Recentrer": "Wyśrodkuj"
 };

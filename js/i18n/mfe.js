@@ -1812,5 +1812,9 @@ export default {
   "Choisir une photo": "Swazir enn foto",
   "Photo impossible à utiliser (trop lourde ou illisible).": "Pa kapav servi sa foto-la (tro lour ouswa pa lizib).",
   "Fort": "For",
-  "Maintiens une tuile et fais-la glisser": "Tini enn tuil e glis li"
+  "Maintiens une tuile et fais-la glisser": "Tini enn tuil e glis li",
+  "Cadrer": "Kadre",
+  "Cadrer le fond": "Kadre fon-la",
+  "Glisse pour cadrer, pince pour zoomer": "Glis pou kadre, pins pou zoom",
+  "Recentrer": "Resantre"
 };
