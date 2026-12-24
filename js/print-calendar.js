@@ -21,6 +21,53 @@ const fmtMin = (m) => !m ? "" : m < 60 ? `${Math.round(m)} min` : `${Math.floor(
 // État gardé d'une ouverture à l'autre (mois, options, amis cochés).
 const state = { month: null, mine: true, planned: true, stamps: true, stars: true, recap: true, friends: new Set(), friendsLoaded: false };
 
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const loadScript = (src) => new Promise((res, rej) => {
+  if (document.querySelector(`script[data-src="${src}"]`)) return res();
+  const s = document.createElement("script");
+  s.src = src; s.dataset.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(new Error("script " + src)); };
+  document.head.appendChild(s);
+});
+// Feuille A3 paysage dessinée hors écran (mise en page d'impression),
+// photographiée puis mise dans un PDF.
+async function exportPdf(root, title) {
+  const ready = root.querySelector("#pc-pdf-ready");
+  const btns = root.querySelectorAll("#pc-print, #pc-pdf");
+  btns.forEach(b => b.disabled = true);
+  ready.hidden = false; ready.innerHTML = `<span class="muted">${t("Préparation du PDF…")}</span>`;
+  const stage = document.createElement("div");
+  stage.className = "pc-export-stage";
+  try {
+    await Promise.all([loadScript("js/vendor/html2canvas-pro.min.js"), loadScript("js/vendor/jspdf.umd.min.js")]);
+    const sheet = root.querySelector(".pc-sheet").cloneNode(true);
+    sheet.classList.add("pc-export");
+    stage.appendChild(sheet);
+    document.body.appendChild(stage);
+    await document.fonts?.ready;
+    const canvas = await window.html2canvas(sheet, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: 1700 });
+    const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a3", compress: true });
+    const W = 420, H = 297, M = 8, k = Math.min((W - 2 * M) / canvas.width, (H - 2 * M) / canvas.height);
+    const w = canvas.width * k, h = canvas.height * k;
+    pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", (W - w) / 2, (H - h) / 2, w, h);
+    const name = `skullcrusher-${String(title).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.pdf`;
+    const blob = pdf.output("blob");
+    const file = new File([blob], name, { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    // Le partage doit partir d'un toucher : un bouton à part, une fois le PDF prêt.
+    ready.innerHTML = `<b>✓ ${t("PDF prêt")}</b>
+      ${canShare ? `<button type="button" class="btn btn-primary btn-sm" id="pc-share">📤 ${t("Partager / imprimer")}</button>` : ""}
+      <a class="btn btn-secondary btn-sm" href="${url}" target="_blank" rel="noopener" download="${name}">📄 ${t("Ouvrir le PDF")}</a>`;
+    ready.querySelector("#pc-share")?.addEventListener("click", () => navigator.share({ files: [file], title: name }).catch(() => {}));
+  } catch (e) {
+    console.warn("[Skullcrusher] PDF calendrier", e);
+    ready.innerHTML = `<span class="muted">${t("PDF impossible à créer.")}</span>`;
+  } finally {
+    stage.remove();
+    btns.forEach(b => b.disabled = false);
+  }
+}
+
 export async function openPrintCalendar(month = new Date()) {
   state.month = new Date(month.getFullYear(), month.getMonth(), 1);
   document.getElementById("print-cal")?.remove();
@@ -169,7 +216,10 @@ export async function openPrintCalendar(month = new Date()) {
             <b>${esc(title)}</b>
             <button class="btn btn-secondary btn-sm" data-pc-step="1">›</button>
           </div>
-          <button class="btn btn-primary btn-sm" id="pc-print">🖨️ ${t("Imprimer (A3)")}</button>
+          <div class="pc-actions">
+            ${IOS ? "" : `<button class="btn btn-secondary btn-sm" id="pc-pdf">📄 ${t("PDF A3")}</button>`}
+            <button class="btn btn-primary btn-sm" id="pc-print">${IOS ? `📄 ${t("PDF A3")}` : `🖨️ ${t("Imprimer (A3)")}`}</button>
+          </div>
         </div>
         <div class="pc-opts">
           <label><input type="checkbox" id="pc-mine" ${state.mine ? "checked" : ""}> ${t("Mes séances faites")}</label>
@@ -182,7 +232,9 @@ export async function openPrintCalendar(month = new Date()) {
           ${friends.map(f => `<button type="button" class="pc-friend ${state.friends.has(f.uid) ? "on" : ""}" data-pc-friend="${esc(f.uid)}" style="--c:${f.color}">${esc(f.name)}</button>`).join("")}
         </div>
         <p class="muted pc-help">${t("Seules les séances que tes amis leur montrent apparaissent.")}</p>` : `<p class="muted pc-help">${t("Ajoute des amis pour voir aussi leurs séances.")}</p>`}
-        <p class="muted pc-help">${t("Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).")} <span id="pc-status"></span></p>
+        ${IOS ? `<p class="muted pc-help">${t("Sur iPhone : touche PDF A3 puis « Partager / imprimer » et choisis Imprimer.")}</p>` : ""}
+        <div class="pc-pdf-ready" id="pc-pdf-ready" hidden></div>
+        <p class="muted pc-help" ${IOS ? "hidden" : ""}>${t("Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).")} <span id="pc-status"></span></p>
       </div>
       <div class="pc-sheet">
         <header class="pc-head">
@@ -214,7 +266,11 @@ export async function openPrintCalendar(month = new Date()) {
       </div>`;
 
     root.querySelector("#pc-close").onclick = () => history.back();
-    root.querySelector("#pc-print").onclick = () => window.print();
+    // iPhone / iPad : window.print() ne fait rien dans l'app installée →
+    // on fabrique un PDF A3 et on l'ouvre dans la feuille de partage
+    // (Imprimer, Enregistrer dans Fichiers…).
+    root.querySelector("#pc-print").onclick = () => IOS ? exportPdf(root, title) : window.print();
+    root.querySelector("#pc-pdf")?.addEventListener("click", () => exportPdf(root, title));
     root.querySelectorAll("[data-pc-step]").forEach(b => b.onclick = () => { state.month = new Date(y, m + +b.dataset.pcStep, 1); draw(); });
     root.querySelector("#pc-mine").onchange = (e) => { state.mine = e.target.checked; draw(); };
     root.querySelector("#pc-stamps").onchange = (e) => { state.stamps = e.target.checked; draw(); };

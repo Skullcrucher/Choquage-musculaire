@@ -2223,3 +2223,44 @@ html[data-wall] body::before { opacity: 0.5; }
 .wf-zoom { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 900; color: var(--text-dim); }
 .wf-zoom input { flex: 1; accent-color: var(--amber); }
 .wf-zoom b { min-width: 40px; text-align: right; color: var(--amber); font-variant-numeric: tabular-nums; }
+
+/* Mes diagrammes (1.08) */
+.charts-board { margin: 4px 0 16px; }
+.cb-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+html.desktop .cb-grid { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+.cb-card { margin: 0; padding: 14px; min-width: 0; }
+.cb-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cb-head b { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-ic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 10px; background: rgba(var(--accent-rgb), 0.14); color: var(--amber); font-size: 12px; font-weight: 900; letter-spacing: -1px; }
+.cb-per { font-size: 11px; font-weight: 800; color: var(--text-dim); text-transform: uppercase; letter-spacing: .04em; }
+.cb-btn { width: 32px; height: 32px; flex: none; border-radius: 50%; border: 1px solid rgba(var(--accent-rgb), 0.4); background: transparent; color: var(--amber); font-size: 14px; cursor: pointer; }
+.cb-box { height: 210px; }
+html.desktop .cb-box { height: clamp(240px, 30vh, 360px); }
+.cb-note { font-size: 11px; min-height: 0; margin-top: 4px; }
+.cb-note:empty { display: none; }
+.cb-empty { height: 100%; display: grid; place-items: center; color: var(--text-dim); font-size: 13px; text-align: center; }
+.cb-add { min-height: 90px; align-self: start; }
+.cb-preview { height: 220px; margin-bottom: 6px; }
+.cb-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.cb-type { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; border: 1px solid var(--border, #2A2B30); background: rgba(255, 255, 255, 0.03); color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cb-type span { font-size: 18px; color: var(--amber); letter-spacing: -2px; }
+.cb-type.on { border-color: var(--amber); background: rgba(var(--accent-rgb), 0.16); box-shadow: 0 0 0 1px var(--amber) inset; }
+.cb-chips { flex-wrap: wrap; margin-bottom: 6px; }
+.cb-scope { width: 100%; }
+.cb-sheet .tiles-head { margin-top: 12px; }
+
+/* Calendrier : export PDF (iPhone) */
+.pc-actions { display: flex; gap: 6px; }
+.pc-pdf-ready { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.pc-pdf-ready .btn { width: auto; }
+.pc-export-stage { position: fixed; left: -10000px; top: 0; width: 1587px; pointer-events: none; z-index: -1; }
+.pc-export-stage .pc-sheet.pc-export { max-width: none; width: 1587px; height: 1123px; aspect-ratio: auto; box-shadow: none; border-radius: 0; padding: 24px; margin: 0; }
+.pc-export .pc-title { font-size: 44px; }
+.pc-export .pc-legend { font-size: 15px; }
+.pc-export .pc-dow { font-size: 14px; }
+.pc-export .pc-num { font-size: 18px; }
+.pc-export .pc-entry { font-size: 13.5px; padding: 3px 6px; }
+.pc-export .pc-week { font-size: 13px; }
+.pc-export .pc-stamp { width: 34px; height: 34px; font-size: 17px; }
+.pc-export .pc-stars { font-size: 20px; }
+.pc-export .pc-recap-row { font-size: 13px; }
