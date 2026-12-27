@@ -1842,5 +1842,21 @@ export default {
   "Ouvrir le PDF": "Ouver PDF",
   "PDF impossible à créer.": "Pa finn kapav kree PDF.",
   "Sur iPhone : touche PDF A3 puis « Partager / imprimer » et choisis Imprimer.": "Lor iPhone: tous PDF A3, apre « Partaz / enprime » ek swazir Enprime.",
-  "Tous les exercices": "Tou bann exersis"
+  "Tous les exercices": "Tou bann exersis",
+  "Équilibré": "Ekilibre",
+  "Bilan": "Bilan",
+  "Affiche": "Afis",
+  "Éco encre": "Eko lank",
+  "Fait et prévu, à parts égales": "Fer ek prevwar, parey",
+  "Ce que tu as accompli, en grand": "Seki to'nn akonpli, an gran",
+  "Ce qui reste à faire, à cocher": "Seki res pou fer, pou koše",
+  "Un poster à accrocher au mur": "Enn poster pou pandi lor miray",
+  "Noir et blanc, sans aplats": "Nwar ek blan, san aplat",
+  "jours actifs": "zour aktif",
+  "jours d'affilée (record)": "zour ansam (rekor)",
+  "séances à faire": "seans pou fer",
+  "déjà faites": "deza fer",
+  "jours restants": "zour ki res",
+  "Chaque case cochée compte.": "Sak kaz koše konte.",
+  "Ta plus grosse séance": "To pli gro seans"
 };

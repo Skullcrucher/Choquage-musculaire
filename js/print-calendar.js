@@ -10,6 +10,7 @@ import { esc, toast, weekDows, startOfWeek } from "./utils.js";
 import { getWorkouts, getRoutines } from "./cache.js";
 import { sessionMinutes } from "./week-sessions.js";
 import { t, locale } from "./i18n.js";
+import { sessionTonnage } from "./sanity.js";
 
 const ME_COLOR = "#E02424";
 const FRIEND_COLORS = ["#2563EB", "#059669", "#D97706", "#7C3AED", "#DB2777", "#0891B2", "#65A30D", "#B45309", "#4B5563", "#0F766E"];
@@ -18,8 +19,24 @@ const MAX_FRIENDS = FRIEND_COLORS.length;
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fmtMin = (m) => !m ? "" : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")}`;
 
+// Thèmes d'impression : chacun met en avant autre chose (historique,
+// programme à suivre, affiche murale, économie d'encre) et règle les
+// options de départ ; on peut ensuite les changer à la main.
+// i18n-keys: "Équilibré", "Bilan", "Objectif", "Affiche", "Éco encre", "Fait et prévu, à parts égales", "Ce que tu as accompli, en grand", "Ce qui reste à faire, à cocher", "Un poster à accrocher au mur", "Noir et blanc, sans aplats"
+export const PRINT_THEMES = [
+  { id: "equilibre", icon: "⚖️", name: "Équilibré", desc: "Fait et prévu, à parts égales", opts: { mine: true, planned: true, stamps: true, stars: true, recap: true } },
+  { id: "bilan", icon: "🏆", name: "Bilan", desc: "Ce que tu as accompli, en grand", opts: { mine: true, planned: false, stamps: false, stars: true, recap: true } },
+  { id: "objectif", icon: "🎯", name: "Objectif", desc: "Ce qui reste à faire, à cocher", opts: { mine: true, planned: true, stamps: true, stars: false, recap: false } },
+  { id: "affiche", icon: "🔥", name: "Affiche", desc: "Un poster à accrocher au mur", opts: { mine: true, planned: true, stamps: false, stars: true, recap: false } },
+  { id: "eco", icon: "🖨️", name: "Éco encre", desc: "Noir et blanc, sans aplats", opts: null }
+];
+const THEME_KEY = "skullcrusher_print_theme";
+const savedTheme = (() => { try { const v = localStorage.getItem(THEME_KEY); return PRINT_THEMES.some(x => x.id === v) ? v : "equilibre"; } catch (_) { return "equilibre"; } })();
+
 // État gardé d'une ouverture à l'autre (mois, options, amis cochés).
-const state = { month: null, mine: true, planned: true, stamps: true, stars: true, recap: true, friends: new Set(), friendsLoaded: false };
+const state = { month: null, theme: savedTheme, mine: true, planned: true, stamps: true, stars: true, recap: true, friends: new Set(), friendsLoaded: false };
+Object.assign(state, PRINT_THEMES.find(x => x.id === state.theme).opts || {});
+const initials = (name) => String(name || "?").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase() || "?";
 
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const loadScript = (src) => new Promise((res, rej) => {
@@ -132,14 +149,14 @@ export async function openPrintCalendar(month = new Date()) {
     const now = new Date();
     const inMonth = (w) => { const d = new Date(w.start_time); return d >= from && d < to && d <= now && w.end_time; };
     if (state.mine) myWorkouts.filter(inMonth).sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
-      .forEach(w => add(dayKey(new Date(w.start_time)), { who: "me", color: ME_COLOR, text: `${w.rm_test ? "🏆 " : ""}${w.title || t("Séance")}`, sub: fmtMin(sessionMinutes(w)) }));
-    if (state.planned && planCtx) plannedOf(planCtx, y, m, myWorkouts).forEach(([k, name]) => add(k, { who: "plan", color: ME_COLOR, text: name, planned: true }));
+      .forEach(w => add(dayKey(new Date(w.start_time)), { who: "me", pname: myName, color: ME_COLOR, min: sessionMinutes(w), kg: sessionTonnage(w), text: `${w.rm_test ? "🏆 " : ""}${w.title || t("Séance")}`, sub: fmtMin(sessionMinutes(w)) }));
+    if (state.planned && planCtx) plannedOf(planCtx, y, m, myWorkouts).forEach(([k, name]) => add(k, { who: "plan", pname: myName, color: ME_COLOR, text: name, planned: true }));
     picked.forEach(f => (friendCache.get(`${f.uid}|${monthKey}`) || []).filter(inMonth)
-      .forEach(w => add(dayKey(new Date(w.start_time)), { who: f.uid, color: f.color, text: `${f.name} · ${w.title || t("Séance")}`, sub: fmtMin(sessionMinutes(w)) })));
+      .forEach(w => add(dayKey(new Date(w.start_time)), { who: f.uid, pname: f.name, color: f.color, text: `${f.name} · ${w.title || t("Séance")}`, sub: fmtMin(sessionMinutes(w)) })));
     // Séances prévues des amis (leur plan), à partir d'aujourd'hui.
     if (state.planned) picked.forEach(f => Object.entries(calCache.get(f.uid)?.planned || {}).forEach(([k, names]) => {
       if (k < dayKey(now) || !k.startsWith(monthKey) || !Array.isArray(names)) return;
-      names.forEach(n => add(k, { who: f.uid + ":plan", color: f.color, text: `${f.name} · ${n}`, planned: true }));
+      names.forEach(n => add(k, { who: f.uid + ":plan", pname: f.name, color: f.color, text: `${f.name} · ${n}`, planned: true }));
     }));
 
     // Étoiles : une par personne et par jour où elle a rempli au moins un
@@ -207,6 +224,38 @@ export async function openPrintCalendar(month = new Date()) {
       </section>`;
     };
 
+    // ---------- Thème ----------
+    const th = state.theme;
+    const myDays = new Map(); // jour → minutes, tonnage, séances (les miennes, faites)
+    byDay.forEach((list, k) => list.forEach(e => { if (e.who !== "me") return; const c = myDays.get(k) || { min: 0, kg: 0, n: 0 }; c.min += e.min || 0; c.kg += e.kg || 0; c.n++; myDays.set(k, c); }));
+    const maxMin = Math.max(0, ...[...myDays.values()].map(v => v.min || v.n * 45));
+    const bestK = maxMin ? [...myDays.entries()].sort((a, b) => (b[1].min || b[1].n * 45) - (a[1].min || a[1].n * 45))[0][0] : "";
+    const heat = (k) => { const v = myDays.get(k); if (!v) return 0; return Math.max(1, Math.ceil(((v.min || v.n * 45) / (maxMin || 1)) * 4)); };
+    const myStar = starDays.get("me") || new Map();
+    const active = (k) => myDays.has(k) || (() => { const st = myStar.get(k); return st && (st.gym || st.cardio || st.food); })();
+    let streak = 0, run = 0;
+    for (let d = new Date(from); d < to && d <= now; d.setDate(d.getDate() + 1)) { run = active(dayKey(d)) ? run + 1 : 0; streak = Math.max(streak, run); }
+    const tot = [...myDays.values()].reduce((a, v) => ({ min: a.min + v.min, kg: a.kg + v.kg, n: a.n + v.n }), { min: 0, kg: 0, n: 0 });
+    const activeDays = (() => { let n = 0; for (let d = new Date(from); d < to && d <= now; d.setDate(d.getDate() + 1)) n += active(dayKey(d)) ? 1 : 0; return n; })();
+    const todo = [...byDay.values()].flat().filter(e => e.who === "plan").length;
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const band = (items) => `<div class="pc-band">${items.filter(Boolean).map(([v, l]) => `<div><b>${v}</b><span>${esc(l)}</span></div>`).join("")}</div>`;
+    const kgTxt = tot.kg >= 1000 ? `${(tot.kg / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} t` : `${Math.round(tot.kg)} kg`;
+    const bandHtml = th === "bilan" ? band([[tot.n, t("séances")], [fmtMin(tot.min) || "0", t("d'entraînement")], [kgTxt, t("soulevés")], [activeDays, t("jours actifs")], [streak, t("jours d'affilée (record)")]])
+      : th === "objectif" ? band([[todo, t("séances à faire")], [tot.n, t("déjà faites")], [`${daysInMonth - Math.min(daysInMonth, Math.max(0, Math.round((Math.min(+now, +to) - +from) / 86400000)))}`, t("jours restants")]])
+      : th === "affiche" ? `<div class="pc-poster-line"><b>${activeDays}</b><span>/ ${daysInMonth} ${esc(t("jours actifs"))}</span><div class="pc-poster-dots">${Array.from({ length: daysInMonth }, (_, i) => `<i class="${active(dayKey(new Date(y, m, i + 1))) ? "on" : ""}"></i>`).join("")}</div><em>${esc(t("Chaque case cochée compte."))}</em></div>`
+      : "";
+    // Une entrée selon le thème.
+    const entryHtml = (e, k) => {
+      if (th === "affiche") return `<span class="pc-dot ${e.planned ? "ring" : ""}" style="--c:${e.color}" title="${esc(e.text)}">${esc(initials(e.pname))}</span>`;
+      if (th === "objectif" && e.planned) return `<div class="pc-entry planned todo" style="--c:${e.color}"><i class="pc-box"></i><span>${esc(e.text)}</span></div>`;
+      if (th === "objectif") return `<div class="pc-entry done-lite" style="--c:${e.color}"><span>✓ ${esc(e.text)}</span></div>`;
+      const ini = th === "eco" ? `<b class="pc-ini">${esc(initials(e.pname))}</b>` : "";
+      return `<div class="pc-entry ${e.planned ? "planned" : ""}" style="--c:${e.color}">${ini}<span>${e.planned ? `${t("Prévu")} : ` : ""}${esc(e.text)}</span>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</div>`;
+    };
+    const dayStyle = (k, out) => th === "bilan" && !out && heat(k) ? ` style="background:rgba(224,36,36,${(0.05 + heat(k) * 0.07).toFixed(2)})"` : "";
+    const notes = (k, list, out) => th === "objectif" && !out && k >= todayK && !list.some(e => e.planned) ? `<div class="pc-lines"><i></i><i></i></div>` : "";
+
     root.innerHTML = `
       <div class="pc-controls">
         <div class="pc-bar">
@@ -221,6 +270,7 @@ export async function openPrintCalendar(month = new Date()) {
             <button class="btn btn-primary btn-sm" id="pc-print">${IOS ? `📄 ${t("PDF A3")}` : `🖨️ ${t("Imprimer (A3)")}`}</button>
           </div>
         </div>
+        <div class="pc-themes">${PRINT_THEMES.map(x => `<button type="button" class="pc-theme ${x.id === th ? "on" : ""}" data-pc-theme="${x.id}"><span>${x.icon}</span><b>${esc(t(x.name))}</b><small>${esc(t(x.desc))}</small></button>`).join("")}</div>
         <div class="pc-opts">
           <label><input type="checkbox" id="pc-mine" ${state.mine ? "checked" : ""}> ${t("Mes séances faites")}</label>
           ${planCtx ? `<label><input type="checkbox" id="pc-planned" ${state.planned ? "checked" : ""}> ${t("Séances prévues (plan)")}</label>` : ""}
@@ -236,26 +286,28 @@ export async function openPrintCalendar(month = new Date()) {
         <div class="pc-pdf-ready" id="pc-pdf-ready" hidden></div>
         <p class="muted pc-help" ${IOS ? "hidden" : ""}>${t("Dans la fenêtre d'impression, choisis le format A3 et l'orientation paysage (ou « Enregistrer en PDF »).")} <span id="pc-status"></span></p>
       </div>
-      <div class="pc-sheet">
+      <div class="pc-sheet pc-t-${th}">
         <header class="pc-head">
           <div><div class="pc-title">${esc(title)}</div><div class="pc-subtitle">SKULLCRUSHER · ${esc(myName)}</div></div>
           <div class="pc-legend">
-            ${state.mine || state.planned ? `<span><i style="background:${ME_COLOR}"></i>${esc(myName)}${counts.me ? ` (${counts.me})` : ""}</span>` : ""}
+            ${state.mine || state.planned ? `<span>${th === "eco" ? `<b class="pc-ini">${esc(initials(myName))}</b>` : `<i style="background:${ME_COLOR}"></i>`}${esc(myName)}${counts.me ? ` (${counts.me})` : ""}</span>` : ""}
             ${state.planned && planCtx ? `<span><i class="pc-dash" style="border-color:${ME_COLOR}"></i>${t("Prévue")}</span>` : ""}
-            ${picked.map(f => `<span><i style="background:${f.color}"></i>${esc(f.name)}${counts[f.uid] ? ` (${counts[f.uid]})` : ""}</span>`).join("")}
+            ${picked.map(f => `<span>${th === "eco" ? `<b class="pc-ini">${esc(initials(f.name))}</b>` : `<i style="background:${f.color}"></i>`}${esc(f.name)}${counts[f.uid] ? ` (${counts[f.uid]})` : ""}</span>`).join("")}
             ${state.stars ? `<span class="pc-legend-stars">${people.map(pp => `<b style="color:${pp.color}">★ ${starCount(starDays.get(pp.uid))}</b>`).join(" ")}</span>` : ""}
             ${state.stamps && stampsMod ? `<span class="pc-legend-stamps">${stampsMod.STAMP_KINDS.map(x => `${x.icon} ${esc(t(x.label))}`).join(" · ")} — ${t("tamponne tes objectifs remplis")}</span>` : ""}
           </div>
         </header>
+        ${bandHtml}
         <div class="pc-grid ${planCtx ? "with-weeks" : ""}">
           ${planCtx ? `<div class="pc-dow"></div>` : ""}${dowNames.map(n => `<div class="pc-dow">${esc(n)}</div>`).join("")}
           ${weeks.map(monday => `${planCtx ? weekLabel(monday) || `<div class="pc-week"></div>` : ""}${dows.map((_, i) => {
             const d = new Date(monday); d.setDate(monday.getDate() + i);
             const k = dayKey(d), out = d.getMonth() !== m;
             const list = out ? [] : (byDay.get(k) || []);
-            return `<div class="pc-day ${out ? "out" : ""} ${k === todayK ? "today" : ""}">
-              <div class="pc-num">${d.getDate()}</div>
-              ${list.map(e => `<div class="pc-entry ${e.planned ? "planned" : ""}" style="--c:${e.color}"><span>${e.planned ? `${t("Prévu")} : ` : ""}${esc(e.text)}</span>${e.sub ? `<small>${esc(e.sub)}</small>` : ""}</div>`).join("")}
+            return `<div class="pc-day ${out ? "out" : ""} ${k === todayK ? "today" : ""} ${!out && k < todayK ? "past" : ""}"${dayStyle(k, out)}>
+              <div class="pc-num">${d.getDate()}${th === "bilan" && k === bestK ? ` <span class="pc-crown" title="${esc(t("Ta plus grosse séance"))}">👑</span>` : ""}</div>
+              ${th === "affiche" ? `<div class="pc-dots">${list.map(e => entryHtml(e, k)).join("")}</div>` : list.map(e => entryHtml(e, k)).join("")}
+              ${notes(k, list, out)}
               ${state.stars && !out ? `<div class="pc-stars">${people.map(pp => { const st = starDays.get(pp.uid)?.get(k); return st && (st.gym || st.cardio || st.food) ? `<span style="color:${pp.color}" title="${esc(pp.name)}">★</span>` : ""; }).join("")}</div>` : ""}
               ${state.stamps && !out ? stampZone(k) : ""}
             </div>`;
@@ -272,6 +324,13 @@ export async function openPrintCalendar(month = new Date()) {
     root.querySelector("#pc-print").onclick = () => IOS ? exportPdf(root, title) : window.print();
     root.querySelector("#pc-pdf")?.addEventListener("click", () => exportPdf(root, title));
     root.querySelectorAll("[data-pc-step]").forEach(b => b.onclick = () => { state.month = new Date(y, m + +b.dataset.pcStep, 1); draw(); });
+    root.querySelectorAll("[data-pc-theme]").forEach(b => b.onclick = () => {
+      const x = PRINT_THEMES.find(z => z.id === b.dataset.pcTheme);
+      state.theme = x.id;
+      try { localStorage.setItem(THEME_KEY, x.id); } catch (_) {}
+      if (x.opts) Object.assign(state, x.opts);
+      draw();
+    });
     root.querySelector("#pc-mine").onchange = (e) => { state.mine = e.target.checked; draw(); };
     root.querySelector("#pc-stamps").onchange = (e) => { state.stamps = e.target.checked; draw(); };
     root.querySelector("#pc-stars").onchange = (e) => { state.stars = e.target.checked; draw(); };

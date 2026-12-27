@@ -1843,5 +1843,21 @@ export default {
   "Ouvrir le PDF": "Open PDF",
   "PDF impossible à créer.": "Could not create the PDF.",
   "Sur iPhone : touche PDF A3 puis « Partager / imprimer » et choisis Imprimer.": "On iPhone: tap A3 PDF, then “Share / print” and choose Print.",
-  "Tous les exercices": "All exercises"
+  "Tous les exercices": "All exercises",
+  "Équilibré": "Balanced",
+  "Bilan": "Review",
+  "Affiche": "Poster",
+  "Éco encre": "Ink saver",
+  "Fait et prévu, à parts égales": "Done and planned, equally",
+  "Ce que tu as accompli, en grand": "What you achieved, front and centre",
+  "Ce qui reste à faire, à cocher": "What's left to do, to tick off",
+  "Un poster à accrocher au mur": "A poster for your wall",
+  "Noir et blanc, sans aplats": "Black and white, no fills",
+  "jours actifs": "active days",
+  "jours d'affilée (record)": "days in a row (best)",
+  "séances à faire": "sessions to do",
+  "déjà faites": "already done",
+  "jours restants": "days left",
+  "Chaque case cochée compte.": "Every ticked box counts.",
+  "Ta plus grosse séance": "Your biggest session"
 };
