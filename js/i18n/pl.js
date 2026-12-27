@@ -1852,5 +1852,21 @@ export default {
   "Ouvrir le PDF": "Otwórz PDF",
   "PDF impossible à créer.": "Nie udało się utworzyć PDF.",
   "Sur iPhone : touche PDF A3 puis « Partager / imprimer » et choisis Imprimer.": "Na iPhonie: dotknij PDF A3, potem „Udostępnij / drukuj” i wybierz Drukuj.",
-  "Tous les exercices": "Wszystkie ćwiczenia"
+  "Tous les exercices": "Wszystkie ćwiczenia",
+  "Équilibré": "Zrównoważony",
+  "Bilan": "Podsumowanie",
+  "Affiche": "Plakat",
+  "Éco encre": "Oszczędny tusz",
+  "Fait et prévu, à parts égales": "Zrobione i zaplanowane po równo",
+  "Ce que tu as accompli, en grand": "Twoje osiągnięcia w centrum",
+  "Ce qui reste à faire, à cocher": "Co zostało do zrobienia, do odhaczenia",
+  "Un poster à accrocher au mur": "Plakat na ścianę",
+  "Noir et blanc, sans aplats": "Czarno-biały, bez wypełnień",
+  "jours actifs": "aktywne dni",
+  "jours d'affilée (record)": "dni z rzędu (rekord)",
+  "séances à faire": "sesje do zrobienia",
+  "déjà faites": "już zrobione",
+  "jours restants": "pozostałe dni",
+  "Chaque case cochée compte.": "Każde odhaczone pole się liczy.",
+  "Ta plus grosse séance": "Twoja największa sesja"
 };

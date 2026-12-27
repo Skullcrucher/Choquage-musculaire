@@ -2264,3 +2264,78 @@ html.desktop .cb-box { height: clamp(240px, 30vh, 360px); }
 .pc-export .pc-stamp { width: 34px; height: 34px; font-size: 17px; }
 .pc-export .pc-stars { font-size: 20px; }
 .pc-export .pc-recap-row { font-size: 13px; }
+
+/* ============================================================
+   Calendrier imprimable : thèmes (1.09)
+   ============================================================ */
+.pc-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pc-theme { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.03); color: var(--text); font: inherit; cursor: pointer; }
+.pc-theme span { grid-row: span 2; font-size: 22px; }
+.pc-theme b { font-size: 14px; }
+.pc-theme small { font-size: 11px; color: var(--text-dim); line-height: 1.25; }
+.pc-theme.on { border-color: var(--amber); background: rgba(var(--accent-rgb), 0.15); box-shadow: 0 0 0 1px var(--amber) inset; }
+
+/* Bandeau de chiffres (Bilan, Objectif) */
+.pc-band { display: flex; gap: 0; margin: 0 0 8px; border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; }
+.pc-band > div { flex: 1; padding: 6px 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.pc-band > div:last-child { border-right: 0; }
+.pc-band b { font-family: 'Anton', sans-serif; font-size: 26px; line-height: 1; color: #E02424; }
+.pc-band span { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+.pc-export .pc-band b { font-size: 34px; } .pc-export .pc-band span { font-size: 12px; }
+@media print { body.printing .pc-band b { font-size: 34px; } body.printing .pc-band span { font-size: 12px; } }
+
+/* 🏆 Bilan : cases chauffées par l'effort, séances en aplat, couronne */
+.pc-t-bilan .pc-entry:not(.planned) { background: var(--c); color: #fff; border-left-color: rgba(0,0,0,0.25); font-weight: 700; }
+.pc-t-bilan .pc-entry:not(.planned) small { color: rgba(255,255,255,0.85); }
+.pc-t-bilan .pc-day:not(.past):not(.today) .pc-entry.planned { opacity: 0.55; }
+.pc-t-bilan .pc-stars { font-size: 20px; }
+.pc-crown { font-size: 0.95em; }
+.pc-t-bilan .pc-recap { border-top-width: 3px; }
+
+/* 🎯 Objectif : séances prévues en grand à cocher, passé estompé */
+.pc-t-objectif .pc-day.past { background: repeating-linear-gradient(135deg, #fafafa 0 6px, #f1f1f3 6px 7px); }
+.pc-t-objectif .pc-day.past .pc-num { color: #aaa; }
+.pc-entry.todo { font-size: 13px; font-weight: 700; padding: 4px 6px; border: 2px solid var(--c); border-left-width: 2px; background: #fff; color: var(--ink); align-items: center; justify-content: flex-start; gap: 6px; }
+.pc-box { width: 13px; height: 13px; flex: none; border: 2px solid var(--c); border-radius: 3px; background: #fff; }
+.pc-entry.done-lite { background: transparent; border-left: 0; color: #888; font-size: 10px; padding: 0 2px; text-decoration: line-through; text-decoration-color: rgba(0,0,0,0.25); }
+.pc-lines { margin-top: 4px; display: flex; flex-direction: column; gap: 9px; }
+.pc-lines i { display: block; border-bottom: 1px dotted #c2c2c8; }
+.pc-t-objectif .pc-week { background: #fff; box-shadow: inset 4px 0 0 #111; padding-left: 10px; }
+.pc-t-objectif .pc-week b { font-size: 1.15em; }
+.pc-t-objectif .pc-stamp { width: 30px; height: 30px; font-size: 15px; }
+.pc-export .pc-entry.todo { font-size: 16px; } .pc-export .pc-box { width: 16px; height: 16px; }
+@media print { body.printing .pc-entry.todo { font-size: 16px; } body.printing .pc-box { width: 16px; height: 16px; } }
+
+/* 🔥 Affiche : titre géant, pastilles, frise des jours actifs */
+.pc-t-affiche .pc-title { font-size: 64px; letter-spacing: 0.01em; }
+.pc-t-affiche .pc-subtitle { font-size: 13px; }
+.pc-poster-line { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pc-poster-line > b { font-family: 'Anton', sans-serif; font-size: 40px; line-height: 1; color: #E02424; }
+.pc-poster-line > span { font-weight: 800; color: var(--muted); text-transform: uppercase; font-size: 12px; letter-spacing: .05em; }
+.pc-poster-line em { margin-left: auto; font-style: normal; font-weight: 800; font-size: 13px; color: var(--ink); }
+.pc-poster-dots { display: flex; gap: 3px; flex-wrap: wrap; }
+.pc-poster-dots i { width: 12px; height: 12px; border-radius: 50%; background: #ececef; }
+.pc-poster-dots i.on { background: #E02424; }
+.pc-t-affiche .pc-num { font-family: 'Anton', sans-serif; font-weight: 400; font-size: 26px; line-height: 1; color: #222; }
+.pc-t-affiche .pc-day.today .pc-num { padding: 2px 8px; }
+.pc-t-affiche .pc-dow { background: #111; color: #fff; text-align: center; }
+.pc-dots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.pc-dot { width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 11px; letter-spacing: -0.02em; }
+.pc-dot.ring { background: #fff; color: var(--c); border: 2.5px dashed var(--c); }
+.pc-t-affiche .pc-stars { font-size: 22px; margin-top: auto; }
+.pc-export .pc-t-affiche .pc-title, .pc-export.pc-t-affiche .pc-title { font-size: 84px; }
+.pc-export .pc-dot { width: 40px; height: 40px; font-size: 14px; } .pc-export.pc-t-affiche .pc-num { font-size: 34px; }
+@media print { body.printing .pc-t-affiche .pc-title { font-size: 84px; } body.printing .pc-dot { width: 40px; height: 40px; font-size: 14px; } body.printing .pc-t-affiche .pc-num { font-size: 34px; } }
+
+/* 🖨️ Éco encre : noir et blanc, initiales au lieu des couleurs */
+.pc-t-eco { --line: #999; }
+.pc-t-eco, .pc-t-eco * { color: #111 !important; }
+.pc-t-eco .pc-title { color: #111 !important; }
+.pc-t-eco .pc-dow, .pc-t-eco .pc-week, .pc-t-eco .pc-day.out { background: #fff !important; }
+.pc-t-eco .pc-entry { background: #fff !important; border: 1px solid #111; border-left-width: 1px; }
+.pc-t-eco .pc-entry.planned { border-style: dashed; border-color: #111; }
+.pc-t-eco .pc-day.today .pc-num { background: #fff; border: 2px solid #111; }
+.pc-t-eco .pc-stamp.on { border-color: #111; background: #fff; }
+.pc-t-eco .pc-recap-days span, .pc-t-eco .pc-recap-days span.on { background: #fff !important; border: 1px solid #ccc; }
+.pc-t-eco .pc-recap-days span.on { border-color: #111; }
+.pc-ini { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 15px; padding: 0 3px; margin-right: 4px; border: 1px solid #111; border-radius: 3px; font-size: 9px; font-weight: 900; flex: none; }
